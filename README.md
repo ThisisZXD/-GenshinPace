@@ -1,4 +1,4 @@
-# GenshinPace（九重霜星 · 帧率锁定）v23-fufu
+# GenshinPace（九重霜星 · 帧率锁定）v24-paceonly
 
 一个干净的 Windows 用户态《原神》帧率解锁与精确节拍工具：
 
@@ -12,16 +12,16 @@
 > - 本项目不是玩法作弊工具，但**会注入游戏进程并修改帧率字段/Hook 图形 API**；这属于第三方进程修改，可能违反游戏用户协议或触发反作弊。**无法保证账号安全**，是否使用请自行评估；账号安全优先者建议只用外部/系统优化。
 > - 本项目不会隐藏模块、绕过反作弊、伪造签名或冒充其他软件。
 
-## v23-fufu 特性
+## v24-paceonly 特性
 
 - **目标帧率**：30–1000 FPS，可自由输入；快捷预设 120 / 240 / 360 / 384 / 480 / 626。
 - **连续精确平均网格**：帧间隔在 `floor/ceil(1e6 / targetFps)` 微秒之间分数步进，没有 0.5 秒/1 秒窗口配额或硬上限。
   - 384 → 2604 / 2605 µs 交替（平均 384.000 FPS）
   - 626 → 1597 / 1598 µs 交替（平均 626.000 FPS）
 - **节拍器**：Hook `IDXGISwapChain::Present` / `Present1`，QPC 自旋等待；落后时平滑追帧（最大债务 20 ms，每帧最多追约 15% 名义间隔）。
-- **帧率解锁**：扫描 `il2cpp` 特征码 `B9 3C 00 00 00 E8`，跟踪跳转并校验可写字段，每 24 帧写入 999；不依赖固定 RVA，不调用游戏函数。**需要游戏内垂直同步关闭。**
+- **帧率解锁（可关闭，v24）**：扫描 `il2cpp` 特征码 `B9 3C 00 00 00 E8`，跟踪跳转并校验可写字段，每 24 帧写入 999；不依赖固定 RVA，不调用游戏函数。**独立版默认开启**；Fufu 插件版默认 `DoUnlock=0`（只做节拍，由 Fufu 自带插件解帧/关 VSync，本插件不写任何帧率字段）。需要内置解帧时保持游戏内垂直同步关闭。
 - **可选逐帧日志**（默认关）：写 `%LOCALAPPDATA%\GenshinPace\frames.csv` 与 `stats.csv`；开关在壳里勾选，重启生效。
-- **FufuLauncher 插件版**：发布包内 `FufuPlugin\GenshinPace\` 可直接复制到 `<FufuLauncher>\Plugins\`；插件读取同目录 `config.ini`（`[Enabled]` / `[TargetFps]` / `[LogFrames]`），在 Fufu 插件配置界面即可调整。独立壳版仍用 `target_fps.txt` / `log_frames.txt`。详见 `fufu-plugin/README.md`。
+- **FufuLauncher 插件版**：发布包内 `FufuPlugin\GenshinPace\` 可直接复制到 `<FufuLauncher>\Plugins\`；插件读取同目录 `config.ini`（`[Enabled]` / `[TargetFps]` / `[DoUnlock]` / `[LogFrames]`），在 Fufu 插件配置界面即可调整。Fufu 模式默认 `DoUnlock=0`，只负责 Present 节拍；独立壳版用 `target_fps.txt` / `do_unlock.txt` / `log_frames.txt`，默认 `do_unlock.txt=1`。详见 `fufu-plugin/README.md`。
 - **注入方式**：
   - 默认：挂起启动 `YuanShen.exe` → 最小远程 `LoadLibraryW` 注入 → 恢复运行（从第一帧开始节拍控制）；
   - 可选：`GenshinPaceLauncher.exe --attach` 或壳内「附加到运行中原神」→ `WH_GETMESSAGE` + `PostThreadMessage(WM_NULL)` 窗口 Hook 注入并 Pin 模块；不改排列、不重启。
@@ -71,7 +71,7 @@ src/                    插件、启动器、宏守护、壳源码
 fufu-plugin/            FufuLauncher 插件目录模板与 config.ini（构建时复制到 dist/FufuPlugin）
 third_party/minhook/    内嵌 MinHook（BSD-2-Clause）
 LICENSES/               第三方许可证原文
-configs/                默认配置（target_fps=384, log_frames=0）
+configs/                默认配置（target_fps=384, do_unlock=1, log_frames=0）
 docs/                   架构、安全边界、构建可复现、签名发布、中文使用说明
 scripts/                Get-Zig.ps1（固定 Zig 下载校验）
 tests/                  脱敏诊断测试程序

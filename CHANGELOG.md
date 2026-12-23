@@ -1,5 +1,11 @@
 # Changelog
 
+## v24-paceonly
+
+- Added `DoUnlock` switch: standalone default `do_unlock.txt=1` (field unlock retained as fallback); Fufu plugin default `[DoUnlock] Value=0` (pacing only: no frame-rate field discovery/writes, log prints `UNLOCK off (pacing only)`; Fufu's own UnlockerIsland handles unlock/VSync).
+- Shell adds a "启用内置解帧" checkbox and footer reflects 内置解帧+节拍 vs 仅节拍(外部解帧).
+- Config templates/docs/README updated; Fufu plugin config includes `[DoUnlock]`; build/CI unchanged. Present pacer unchanged.
+
 ## v23-fufu
 
 - Added optional FufuLauncher plugin config support: when `config.ini` exists next to `GenshinPace.dll`, the plugin reads `[Enabled]`, `[TargetFps]`, `[LogFrames]` `Value` fields (FufuLauncher plugin UI format) and logs `target_src=config.ini` / `log_src=config.ini`. Without `config.ini`, standalone txt configs are unchanged.

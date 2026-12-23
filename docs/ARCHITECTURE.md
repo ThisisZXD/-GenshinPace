@@ -1,4 +1,4 @@
-# 架构说明（v23-fufu）
+# 架构说明（v24-paceonly）
 
 ## 组件
 
@@ -54,9 +54,11 @@ DLL 仅在可执行文件名包含 `YuanShen.exe` / `GenshinImpact.exe`（或诊
 - `WaitUntil` 纯 QPC 忙等 + `_mm_pause()`，不用 `Sleep(1)`；
 - `Present` 前记录 `t_us / interval_us / wait_us / cpu` 环形缓冲，由独立日志线程写盘（可关闭）。
 
-## 帧率解锁（唯一的游戏内存写入）
+## 帧率解锁（可选，唯一的游戏内存写入）
 
-实现思路来自 `genshin-fps-unlock`（MIT），在 `src/pace.cpp` 中以独立代码重写：
+`DoUnlock=0`（Fufu 插件版默认）或 `do_unlock.txt=0` 时，插件跳过 `ResolveFrameField()` 与 `GameUnlockTick()`，日志写 `UNLOCK off (pacing only)`，对游戏内存写入为零，只保留 Present 节拍；由 Fufu 自带 UnlockerIsland 等外部手段负责解锁与关闭 VSync。此时若外部解锁失效，游戏会停在原生帧率上限。
+
+`DoUnlock=1`（独立版默认）时启用下面的字段解锁；实现思路来自 `genshin-fps-unlock`（MIT），在 `src/pace.cpp` 中以独立代码重写：
 
 1. 解析自身 PE 头，定位 `il2cpp` 节区；
 2. 在该节区搜索字节模式 `B9 3C 00 00 00 E8`；
@@ -80,8 +82,8 @@ DLL 仅在可执行文件名包含 `YuanShen.exe` / `GenshinImpact.exe`（或诊
 
 ## 日志与配置
 
-- 独立壳同目录：`target_fps.txt`、`log_frames.txt`（DLL 初始化时读取，修改需重启原神）；
-- FufuLauncher 插件目录：同目录 `config.ini` 的 `[Enabled]` / `[TargetFps]` / `[LogFrames]` 的 `Value` 优先于 txt（`target_src=config.ini`）；`[Enabled]=0` 时 DllMain 直接返回，不创建事件/日志/线程；修改需重启原神；
+- 独立壳同目录：`target_fps.txt`、`do_unlock.txt`、`log_frames.txt`（DLL 初始化时读取，修改需重启原神）；
+- FufuLauncher 插件目录：同目录 `config.ini` 的 `[Enabled]` / `[TargetFps]` / `[DoUnlock]` / `[LogFrames]` 的 `Value` 优先于 txt（`target_src=config.ini`）；`[Enabled]=0` 时 DllMain 直接返回，不创建事件/日志/线程；`[DoUnlock]=0` 时不解帧只节拍；修改需重启原神；
 - `plugin.log`：构建标签、帧字段解析、Hook 结果、线程信息等；
 - 打开逐帧写盘后：`frames.csv`（`t_us,interval_us,wait_us,cpu`）与 `stats.csv`（按秒帧数/平均/等待/窗口计数）；
 - 其余：`launcher.log`、`shell.log`、`macro_boost.log`（均在 `%LOCALAPPDATA%\GenshinPace`）。

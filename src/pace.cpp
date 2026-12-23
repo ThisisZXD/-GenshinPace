@@ -28,6 +28,7 @@ static int64_t g_nominalUs = 2604;
 static int64_t g_catchupUs = 400;     // bounded per-frame catch-up (~15% of nominal interval)
 static int g_gameFrameTarget = 999;
 static bool g_logFrames = true;
+static bool g_doUnlock = true;
 static int64_t g_nextSlotUs = 0;
 static int64_t g_frac = 0; // fractional accumulator over g_framesPerPeriod frames
 
@@ -298,6 +299,7 @@ static void ResolveFrameField() {
 }
 
 static inline void GameUnlockTick() {
+    if (!g_doUnlock) return;
     static uint32_t n = 0;
     if ((n++ % 24) != 0) return;
     if (int32_t* field = g_frameField.load(std::memory_order_acquire)) {
@@ -497,8 +499,10 @@ static DWORD WINAPI InitThread(LPVOID) {
     Log("MH_Initialize=%d", (int)st);
     if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) return 0;
     // Resolve the frame-rate field before enabling Present hooks so the first
-    // paced frame can already keep the game cap high.
-    ResolveFrameField();
+    // paced frame can already keep the game cap high. When DoUnlock=0 we are a
+    // pacing-only layer (e.g. Fufu's own UnlockerIsland handles unlock/VSync).
+    if (g_doUnlock) ResolveFrameField();
+    else Log("UNLOCK off (pacing only)");
     if (MH_CreateHook(addrPresent, (void*)&hkPresent, (void**)&g_present) != MH_OK) {
         Log("MH_CreateHook Present failed"); return 0;
     }
@@ -534,6 +538,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         bool fufuEnabled = true;
         if (ReadIniValue(cfgPath, "Enabled", "Value", iniVal, sizeof(iniVal))) fufuEnabled = atoi(iniVal) != 0;
         if (!fufuEnabled) return TRUE;
+        g_doUnlock = true;
+        if (ReadIniValue(cfgPath, "DoUnlock", "Value", iniVal, sizeof(iniVal))) g_doUnlock = atoi(iniVal) != 0;
+        else g_doUnlock = ReadPluginFloatFile("do_unlock.txt", 1.0f) > 0.5f;
         g_readyEvent = CreateEventW(nullptr, TRUE, FALSE, L"Local\\GenshinPaceReady");
         wchar_t path[MAX_PATH];
         const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
@@ -576,10 +583,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         } else {
             g_logFrames = ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f;
         }
-        Log("GenshinPace BUILD=unity-v23-fufu pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d log_frames=%d target_src=%s log_src=%s path=%ls",
+        Log("GenshinPace BUILD=unity-v24-paceonly pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d target_src=%s log_src=%s path=%ls",
             (unsigned long)GetCurrentProcessId(), (long long)g_freq, g_targetFps,
             (long long)g_periodUs, g_framesPerPeriod, (long long)g_nominalUs, (long long)g_catchupUs,
-            g_gameFrameTarget, (int)g_logFrames, targetSrc, logSrc, selfPath);
+            g_gameFrameTarget, (int)g_doUnlock, (int)g_logFrames, targetSrc, logSrc, selfPath);
         if (!g_logFrames) Log("FRAME LOG off (no frames.csv / stats.csv writes)");
         CreateThread(nullptr, 0, LoggerThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, InitThread, nullptr, 0, nullptr);

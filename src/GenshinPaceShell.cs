@@ -369,11 +369,12 @@ namespace GenshinPaceShell
             Say("=== 恢复完成 ===");
         }
 
-        public void WriteConfigs(string targetFps, bool logFrames)
+        public void WriteConfigs(string targetFps, bool doUnlock, bool logFrames)
         {
             WriteText(Path.Combine(baseDir, "target_fps.txt"), targetFps);
+            WriteText(Path.Combine(baseDir, "do_unlock.txt"), doUnlock ? "1" : "0");
             WriteText(Path.Combine(baseDir, "log_frames.txt"), logFrames ? "1" : "0");
-            Say("配置已写入：" + baseDir + " （FPS " + targetFps + " / 逐帧日志 " + (logFrames ? "开" : "关") + "）");
+            Say("配置已写入：" + baseDir + " （FPS " + targetFps + " / 内置解帧 " + (doUnlock ? "开" : "关") + " / 逐帧日志 " + (logFrames ? "开" : "关") + "）");
         }
 
         public void DeleteOldLogsIfDisabled(bool logFrames)
@@ -560,7 +561,7 @@ namespace GenshinPaceShell
         readonly string baseDir;
         readonly ShellOps ops;
         NumericUpDown numFps;
-        FrostCheck chkLog, chkCleanBg, chkLasso, chkLower, chkPower;
+        FrostCheck chkLog, chkDoUnlock, chkCleanBg, chkLasso, chkLower, chkPower;
         FrostButton btnSave, btnLaunch, btnExit, btnClean, btnRestore, btnMin, btnClose;
         Label lblFooter, lblPowerNote;
         TextBox txtLog;
@@ -742,14 +743,16 @@ namespace GenshinPaceShell
             lblPowerNote = MakeLabel("固定调度：原神 P 核 0xFF · Present 0xBE · 宏 High + E 核", 368, 140, 490, 20, Color.FromArgb(125, 164, 197), 8.2F, false);
             sec2.Controls.Add(lblPowerNote);
 
-            Panel sec3 = MakeSection("◆ 逐帧日志与附加", 474, 106);
+            Panel sec3 = MakeSection("◆ 逐帧日志、解帧与附加", 474, 106);
             Controls.Add(sec3);
-            chkLog = MakeCheck("逐帧写盘（frames.csv / stats.csv）", 18, 42, 430);
+            chkLog = MakeCheck("逐帧写盘（frames.csv / stats.csv）", 18, 42, 400);
             sec3.Controls.Add(chkLog);
+            chkDoUnlock = MakeCheck("启用内置解帧", 430, 42, 180);
+            sec3.Controls.Add(chkDoUnlock);
             FrostButton btnAttach = SmallButton("附加到运行中原神", 640, 38, 204, 32);
             btnAttach.Click += delegate { SaveOnly(); ops.AttachRunning(); };
             sec3.Controls.Add(btnAttach);
-            sec3.Controls.Add(MakeLabel("默认关闭；开启后重启原神才写逐帧数据，仅用于排查长帧波动。", 18, 76, 830, 20, Color.FromArgb(125, 164, 197), 8.2F, false));
+            sec3.Controls.Add(MakeLabel("关闭内置解帧时由 Fufu 解帧（目标999+禁VSync），本插件只做节拍；默认关闭逐帧写盘。", 18, 76, 830, 20, Color.FromArgb(125, 164, 197), 8.2F, false));
 
             Panel logPanel = new Panel();
             logPanel.Location = new Point(24, 590);
@@ -907,6 +910,8 @@ namespace GenshinPaceShell
             try { numFps.Value = Math.Max(numFps.Minimum, Math.Min(numFps.Maximum, (decimal)Math.Round(fps))); } catch { numFps.Value = 384; }
             float lg = ShellOps.ReadFloat(Path.Combine(baseDir, "log_frames.txt"), 0F);
             chkLog.Checked = lg > 0.5F;
+            float du = ShellOps.ReadFloat(Path.Combine(baseDir, "do_unlock.txt"), 1F);
+            chkDoUnlock.Checked = du > 0.5F;
             chkCleanBg.Checked = true;
             chkLower.Checked = true;
             chkPower.Checked = true;
@@ -914,12 +919,13 @@ namespace GenshinPaceShell
             UpdateFooter();
             numFps.ValueChanged += delegate { UpdateFooter(); };
             chkLog.CheckedChanged += delegate { UpdateFooter(); };
+            chkDoUnlock.CheckedChanged += delegate { UpdateFooter(); };
         }
 
         void UpdateFooter()
         {
-            lblFooter.Text = string.Format("{0} FPS  ·  逐帧日志 {1}  ·  仅字段解锁 + Present 节拍",
-                (int)numFps.Value, chkLog.Checked ? "开" : "关");
+            lblFooter.Text = string.Format("{0} FPS  ·  {1}  ·  日志 {2}",
+                (int)numFps.Value, chkDoUnlock.Checked ? "内置解帧+节拍" : "仅节拍(外部解帧)", chkLog.Checked ? "开" : "关");
         }
 
         void UiLog(string msg)
@@ -947,7 +953,7 @@ namespace GenshinPaceShell
             try
             {
                 string fps = ((int)numFps.Value).ToString();
-                ops.WriteConfigs(fps, chkLog.Checked);
+                ops.WriteConfigs(fps, chkDoUnlock.Checked, chkLog.Checked);
                 ops.DeleteOldLogsIfDisabled(chkLog.Checked);
                 UpdateFooter();
             }

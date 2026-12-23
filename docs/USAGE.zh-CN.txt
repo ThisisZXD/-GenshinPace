@@ -1,4 +1,4 @@
-九重霜星 · 帧率锁定 v23-fufu 使用说明
+九重霜星 · 帧率锁定 v24-paceonly 使用说明
 
 一、定位
 这是一个干净的帧率工具：只做两件事——
@@ -20,7 +20,10 @@
   - 384 → 2604/2605 µs 交替（平均 384.000 FPS）
   - 626 → 1597/1598 µs 交替（平均 626.000 FPS）
   目标必须低于游戏自身可达到的帧率。
-- 帧率解锁：用 il2cpp 特征码扫描 `B9 3C 00 00 00 E8` 追踪帧率字段并周期写入 999；不调用游戏内部函数，不依赖固定 RVA。游戏内垂直同步必须关闭。
+- 帧率解锁（内置解帧开关）：
+  - 独立壳版默认 `do_unlock.txt=1`：用 il2cpp 特征码扫描 `B9 3C 00 00 00 E8` 追踪帧率字段并周期写入 999；不调用游戏内部函数，不依赖固定 RVA。此时游戏内垂直同步必须关闭。
+  - Fufu 插件版默认 `[DoUnlock] Value=0`：不写任何帧率字段，只做 Present 节拍；解帧和关闭垂直同步交给 Fufu 自带 UnlockerIsland（目标帧率 999、禁用垂直同步）。日志会显示 `UNLOCK off (pacing only)`。
+  - 如果外部解锁失效，可把 `DoUnlock` / `do_unlock.txt` 改为 1，由本插件兜底解帧。
 - 逐帧写盘：开关式，默认关；开启后写 %LOCALAPPDATA%\GenshinPace\frames.csv 与 stats.csv，仅用于排查长帧。
 - 清后台：结束 msedge/chrome/firefox/QQ/微信/steam/壁纸/录屏/网盘等非必需后台应用；把 ChatGPT、codex-plus-plus、msedgewebview2、GameViewer、WindowsTerminal 降为 Idle。
 - Process Lasso：只关闭 ProcessLasso 界面进程，保留 ProcessGovernor 后台进程和规则；未检测到 ProcessGovernor 时跳过。退出壳时尝试恢复界面。
@@ -47,6 +50,7 @@
 - `config.ini` 支持：
   - `[Enabled] Value = 1/0`：是否启用 GenshinPace（0 时 DLL 不初始化/不装 Hook）；
   - `[TargetFps] Value = 384`：30–1000，连续精确网格目标；
+  - `[DoUnlock] Value = 0/1`：1=由本插件写帧率字段兜底；0=只做节拍（Fufu 模式默认 0，由 Fufu 解帧）；
   - `[LogFrames] Value = 0/1`：逐帧写盘。
   在 Fufu 插件设置中修改后需**重启原神**生效。
 - 建议 Fufu 自带 UnlockerIsland 的解锁目标设为 999/1000、禁用垂直同步保持开启，由 GenshinPace 负责精确节拍；不要让两边都锁 384。
