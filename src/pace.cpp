@@ -180,6 +180,57 @@ static float ReadPluginFloatFile(const char* name, float defVal) {
     return v;
 }
 
+
+// Optional FufuLauncher-style plugin config: config.ini next to this DLL.
+// Recognized sections: [Enabled], [TargetFps], [LogFrames]; each has a Value key.
+// Standalone builds without config.ini continue to use target_fps.txt/log_frames.txt.
+static bool ReadIniValue(const wchar_t* cfgPath, const char* section, const char* key, char* out, size_t outSize) {
+    if (!out || outSize == 0) return false;
+    out[0] = 0;
+    FILE* f = _wfopen(cfgPath, L"rb");
+    if (!f) return false;
+    char raw[512];
+    bool inSec = false;
+    bool found = false;
+    bool firstLine = true;
+    while (fgets(raw, sizeof(raw), f)) {
+        char* line = raw;
+        if (firstLine) {
+            firstLine = false;
+            if ((unsigned char)line[0] == 0xEF && (unsigned char)line[1] == 0xBB && (unsigned char)line[2] == 0xBF) line += 3;
+        }
+        while (*line == ' ' || *line == '\t') line++;
+        size_t len = strlen(line);
+        while (len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n' || line[len - 1] == ' ' || line[len - 1] == '\t')) line[--len] = 0;
+        if (!*line || *line == ';' || *line == '#') continue;
+        if (*line == '[') {
+            char* close = strchr(line, ']');
+            if (close) { *close = 0; inSec = (_stricmp(line + 1, section) == 0); }
+            continue;
+        }
+        if (!inSec) continue;
+        char* eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = 0;
+        char* k = line;
+        char* v = eq + 1;
+        while (*k == ' ' || *k == '\t') k++;
+        len = strlen(k);
+        while (len > 0 && (k[len - 1] == ' ' || k[len - 1] == '\t')) k[--len] = 0;
+        while (*v == ' ' || *v == '\t') v++;
+        len = strlen(v);
+        while (len > 0 && (v[len - 1] == ' ' || v[len - 1] == '\t')) v[--len] = 0;
+        if (_stricmp(k, key) == 0) {
+            strncpy(out, v, outSize - 1);
+            out[outSize - 1] = 0;
+            found = true;
+            break;
+        }
+    }
+    fclose(f);
+    return found;
+}
+
 // Frame-rate field discovery, adapted from genshin-fps-unlock (MIT License,
 // Copyright (c) 2021-Present 34736384): scan the il2cpp section for the
 // "mov ecx, 60; call" pattern, follow the E8/E9 chain and validate the final
@@ -472,6 +523,17 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         g_self = hModule;
         DisableThreadLibraryCalls(hModule);
         if (!ShouldInitializeHere()) return TRUE;
+        wchar_t selfPath[MAX_PATH] = {};
+        GetModuleFileNameW(hModule, selfPath, MAX_PATH);
+        wchar_t cfgDir[MAX_PATH]; wcscpy(cfgDir, selfPath);
+        wchar_t* cfgSlash = wcsrchr(cfgDir, L'\\');
+        if (cfgSlash) *cfgSlash = 0;
+        wchar_t cfgPath[MAX_PATH];
+        swprintf(cfgPath, MAX_PATH, L"%ls\\config.ini", cfgDir);
+        char iniVal[64] = {};
+        bool fufuEnabled = true;
+        if (ReadIniValue(cfgPath, "Enabled", "Value", iniVal, sizeof(iniVal))) fufuEnabled = atoi(iniVal) != 0;
+        if (!fufuEnabled) return TRUE;
         g_readyEvent = CreateEventW(nullptr, TRUE, FALSE, L"Local\\GenshinPaceReady");
         wchar_t path[MAX_PATH];
         const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
@@ -484,9 +546,14 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         g_originUs = QpcUs();
         InitializeCriticalSection(&g_cs); g_csInit = true;
         timeBeginPeriod(1);
-        wchar_t selfPath[MAX_PATH] = {};
-        GetModuleFileNameW(hModule, selfPath, MAX_PATH);
-        int tf = (int)(ReadPluginFloatFile("target_fps.txt", 384.0f) + 0.5f);
+        int tf = 384;
+        const char* targetSrc = "target_fps.txt";
+        if (ReadIniValue(cfgPath, "TargetFps", "Value", iniVal, sizeof(iniVal))) {
+            tf = (int)(atof(iniVal) + 0.5f);
+            targetSrc = "config.ini";
+        } else {
+            tf = (int)(ReadPluginFloatFile("target_fps.txt", 384.0f) + 0.5f);
+        }
         if (tf < 30) tf = 30;
         if (tf > 1000) tf = 1000;
         g_targetFps = tf;
@@ -502,11 +569,17 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         g_catchupUs = g_nominalUs * 400 / 2604;
         if (g_catchupUs < 20) g_catchupUs = 20;
         g_gameFrameTarget = (g_targetFps > 999) ? 1000 : 999;
-        g_logFrames = ReadPluginFloatFile("log_frames.txt", 1.0f) > 0.5f;
-        Log("GenshinPace BUILD=unity-v22-clean pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d log_frames=%d path=%ls",
+        const char* logSrc = "log_frames.txt";
+        if (ReadIniValue(cfgPath, "LogFrames", "Value", iniVal, sizeof(iniVal))) {
+            g_logFrames = atoi(iniVal) != 0;
+            logSrc = "config.ini";
+        } else {
+            g_logFrames = ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f;
+        }
+        Log("GenshinPace BUILD=unity-v23-fufu pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d log_frames=%d target_src=%s log_src=%s path=%ls",
             (unsigned long)GetCurrentProcessId(), (long long)g_freq, g_targetFps,
             (long long)g_periodUs, g_framesPerPeriod, (long long)g_nominalUs, (long long)g_catchupUs,
-            g_gameFrameTarget, (int)g_logFrames, selfPath);
+            g_gameFrameTarget, (int)g_logFrames, targetSrc, logSrc, selfPath);
         if (!g_logFrames) Log("FRAME LOG off (no frames.csv / stats.csv writes)");
         CreateThread(nullptr, 0, LoggerThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, InitThread, nullptr, 0, nullptr);

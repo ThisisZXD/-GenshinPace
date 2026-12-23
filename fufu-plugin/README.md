@@ -1,0 +1,43 @@
+# GenshinPace FufuLauncher 插件目录
+
+这个目录用于把 GenshinPace 作为 **FufuLauncher 插件** 加载。插件核心仍是同一个 `GenshinPace.dll`（MIT，仅 Present 精确节拍 + il2cpp 帧率字段解锁），只是新增了读取同目录 `config.ini` 的能力，方便被 FufuLauncher 的插件系统识别和配置。
+
+## 安装
+
+1. 把整个 `GenshinPace` 文件夹复制到：
+   ```
+   <你的 FufuLauncher 目录>\Plugins\GenshinPace\
+   ```
+   确保里面有：
+   - `GenshinPace.dll`
+   - `config.ini`
+2. 重启 FufuLauncher，它会在插件列表中识别 `GenshinPace 精确节拍`。
+3. 在 FufuLauncher 的插件配置里可调整：
+   - `启用 GenshinPace 节拍`（bool，默认 1；设 0 则本 DLL 完全不初始化、不装 Hook）
+   - `目标帧率`（int，30–1000，默认 384；连续精确网格）
+   - `逐帧写盘`（bool，默认 0；开启后写 `%LOCALAPPDATA%\GenshinPace\frames.csv` / `stats.csv`）
+4. 修改配置后需要**重启原神**才会生效（DLL 在游戏启动时读取 `config.ini`）。
+
+## 与 Fufu 自带 UnlockerIsland 的配合
+
+FufuLauncher 通常会同时加载它自带的 `FuFuPlugin`（`FufuLauncher.UnlockerIsland.dll`）。推荐：
+
+- Fufu 自带插件 `解锁帧率限制` 保持开启，**目标帧率设为 999**（或 1000），`禁用垂直同步` 保持开启；
+- GenshinPace 的 `目标帧率` 设为你要的精确值（如 384 / 626）。
+
+这样由 Fufu 自带插件负责关闭 VSync/把游戏上限抬高，GenshinPace 负责 Present 精确节拍；如果 Fufu 自带插件的目标帧率也设为 384，游戏原生上限会和节拍器目标重叠，建议避免。
+
+> 如果你的 FufuLauncher 版本不提供 999/1000 目标值，也可以关闭 Fufu 的 `解锁帧率限制`，但此时必须保证游戏内垂直同步关闭，并确认 GenshinPace 的 `UNLOCK` 日志找到帧率字段；否则游戏会停留在原生帧率上限。
+
+## 配置优先级
+
+- 存在同目录 `config.ini` 时，`[TargetFps]`、`[LogFrames]`、`[Enabled]` 的 `Value` 优先生效（`target_src=config.ini`）；
+- 独立启动版（壳）目录没有 `config.ini`，仍使用 `target_fps.txt` / `log_frames.txt`；
+- 日志在 `%LOCALAPPDATA%\GenshinPace\plugin.log`，首行 `BUILD=unity-v23-fufu`。
+
+## 安全说明
+
+- 本项目为非官方第三方性能工具，会注入游戏进程并写入帧率字段，可能违反游戏用户协议或触发反作弊，无法保证账号安全；
+- 本项目不包含内核驱动、反检测、隐藏模块或玩法作弊功能；
+- 请保持游戏目录下 `HoYoKProtect.sys`、`mhypbase.dll` 等反作弊文件完整，不要删除或改名；
+- 插件加载由 FufuLauncher 负责，FufuLauncher 自身的兼容性/风险与本项目无关。

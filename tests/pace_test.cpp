@@ -19,7 +19,7 @@ int main() {
     swprintf(dllPath, MAX_PATH, L"%ls\\GenshinPace.dll", dir);
     HMODULE plug = LoadLibraryW(dllPath);
     if (!plug) { swprintf(dllPath, MAX_PATH, L"LoadLibrary failed: %ls", dllPath); fputws(dllPath, stdout); return 3; }
-    Sleep(3000); // let plugin init thread find Present and enable hooks
+    Sleep(3000); // dxgi/d3d11 are statically imported, so plugin can install hooks now
     HINSTANCE hInst = GetModuleHandleW(nullptr);
     WNDCLASSEXW wc = { sizeof(wc) };
     wc.lpfnWndProc = WndProc; wc.hInstance = hInst; wc.lpszClassName = L"PaceTestWnd";

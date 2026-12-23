@@ -1,4 +1,4 @@
-九重霜星 · 帧率锁定 v22-clean 使用说明
+九重霜星 · 帧率锁定 v23-fufu 使用说明
 
 一、定位
 这是一个干净的帧率工具：只做两件事——
@@ -42,7 +42,18 @@
 - 停用：关闭游戏与壳，删除本文件夹；如 Process Lasso 界面被暂退，手动启动即可。
 - 游戏分辨率/全屏异常：在游戏内设为全屏并选 2560×1440 或 3840×2160。
 
-六、注意
+六、FufuLauncher 插件版
+- 发布包内 `FufuPlugin\GenshinPace\` 包含 `GenshinPace.dll` 与 `config.ini`，复制到 `<FufuLauncher>\Plugins\GenshinPace\` 后重启 FufuLauncher 即可识别为插件。
+- `config.ini` 支持：
+  - `[Enabled] Value = 1/0`：是否启用 GenshinPace（0 时 DLL 不初始化/不装 Hook）；
+  - `[TargetFps] Value = 384`：30–1000，连续精确网格目标；
+  - `[LogFrames] Value = 0/1`：逐帧写盘。
+  在 Fufu 插件设置中修改后需**重启原神**生效。
+- 建议 Fufu 自带 UnlockerIsland 的解锁目标设为 999/1000、禁用垂直同步保持开启，由 GenshinPace 负责精确节拍；不要让两边都锁 384。
+- 有 `config.ini` 时优先于同目录 `target_fps.txt`/`log_frames.txt`；独立壳版不含 `config.ini`，继续用 txt 配置。
+- 注意：FufuLauncher 只是另一种 DLL 加载/配置载体，同样属于第三方注入；请自行评估风险，保持游戏目录反作弊文件完整。
+
+七、注意
 - v22-clean 仅依赖动态获取的 Present 地址与 il2cpp 特征码，不绑定特定游戏 RVA；但游戏更新仍可能改变字段特征或引入新保护，plugin.log 会给出提示。
 - 需要游戏内关闭垂直同步，否则帧率仍会被 VSync 限制。
 - 本项目为第三方进程注入工具，非 miHoYo 官方工具；可能违反游戏用户协议或触发反作弊，无法保证账号安全。请自行评估是否使用；不要用于违规用途。

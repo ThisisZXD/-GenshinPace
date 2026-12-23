@@ -1,5 +1,12 @@
 # Changelog
 
+## v23-fufu
+
+- Added optional FufuLauncher plugin config support: when `config.ini` exists next to `GenshinPace.dll`, the plugin reads `[Enabled]`, `[TargetFps]`, `[LogFrames]` `Value` fields (FufuLauncher plugin UI format) and logs `target_src=config.ini` / `log_src=config.ini`. Without `config.ini`, standalone txt configs are unchanged.
+- Release package now includes `FufuPlugin/GenshinPace/` (`GenshinPace.dll` + `config.ini`) and `FufuPlugin/README.md`.
+- Added `[Enabled]=0` short-circuit so Fufu users can disable the plugin without deleting files.
+- Packaging docs and usage updated. No changes to the Present pacer or field-only unlock logic.
+
 ## v22-clean
 
 - First public MIT-licensed release.

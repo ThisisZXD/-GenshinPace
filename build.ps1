@@ -117,7 +117,7 @@ if (-not $SkipShell) {
 
 if ($BuildTests) {
     Write-Step 'Building diagnostic test harness'
-    $testsOut = Join-Path $OutDirFull 'tests'
+    $testsOut = Join-Path $BuildDir 'tests'
     New-Item -ItemType Directory -Path $testsOut -Force | Out-Null
     Invoke-Tool $zig @('c++', '-target', 'x86_64-windows-gnu', '-O2', '-o', (Join-Path $testsOut 'pace_test.exe'), (Join-Path $Root 'tests\pace_test.cpp'), '-ld3d11', '-ldxgi', '-luser32', '-lgdi32', '-static')
 }
@@ -127,6 +127,14 @@ Get-ChildItem -LiteralPath $OutDirFull -File | Where-Object { $_.Extension -eq '
 
 Write-Step 'Copying runtime configs and documentation'
 Copy-Item -Path (Join-Path $Root 'configs\*') -Destination $OutDirFull -Force
+$fufuSrc = Join-Path $Root 'fufu-plugin'
+if (Test-Path -LiteralPath $fufuSrc) {
+    $fufuOut = Join-Path $OutDirFull 'FufuPlugin\GenshinPace'
+    New-Item -ItemType Directory -Path $fufuOut -Force | Out-Null
+    Copy-Item -LiteralPath $paceDll -Destination (Join-Path $fufuOut 'GenshinPace.dll') -Force
+    Copy-Item -LiteralPath (Join-Path $fufuSrc 'GenshinPace\config.ini') -Destination (Join-Path $fufuOut 'config.ini') -Force
+    Copy-Item -LiteralPath (Join-Path $fufuSrc 'README.md') -Destination (Join-Path $OutDirFull 'FufuPlugin\README.md') -Force
+}
 foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md')) {
     $srcDoc = Join-Path $Root $doc
     if (Test-Path -LiteralPath $srcDoc) { Copy-Item -LiteralPath $srcDoc -Destination $OutDirFull -Force }

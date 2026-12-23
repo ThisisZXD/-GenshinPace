@@ -17,7 +17,7 @@ MinHook 源码已内嵌于 `third_party/minhook`（BSD-2-Clause），不依赖�
 # 1) 下载并校验固定 Zig（约 50 MB）
 .\scripts\Get-Zig.ps1
 
-# 2) 构建 dist/ 并生成 release/GenshinPace-v22-clean-win64.zip
+# 2) 构建 dist/ 并生成 release/GenshinPace-v23-fufu-win64.zip
 .\build.ps1 -ZigPath .\tools\zig\zig.exe -Package
 ```
 
@@ -31,7 +31,7 @@ MinHook 源码已内嵌于 `third_party/minhook`（BSD-2-Clause），不依赖�
 
 - `-OutDir <path>`：输出目录（默认 `dist`，脚本只会清理仓库内的输出目录）；
 - `-SkipShell`：只构建插件/启动器/宏守护（无 .NET Framework 环境时）；
-- `-BuildTests`：把 `tests/pace_test.cpp` 编译到 `dist\tests\pace_test.exe`。
+- `-BuildTests`：把 `tests/pace_test.cpp` 编译到 `build\tests\pace_test.exe`。
 
 ## 构建流程
 

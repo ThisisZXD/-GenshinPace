@@ -1,4 +1,4 @@
-# 架构说明（v22-clean）
+# 架构说明（v23-fufu）
 
 ## 组件
 
@@ -80,7 +80,8 @@ DLL 仅在可执行文件名包含 `YuanShen.exe` / `GenshinImpact.exe`（或诊
 
 ## 日志与配置
 
-- 壳同目录：`target_fps.txt`、`log_frames.txt`（DLL 初始化时读取，修改需重启原神）；
+- 独立壳同目录：`target_fps.txt`、`log_frames.txt`（DLL 初始化时读取，修改需重启原神）；
+- FufuLauncher 插件目录：同目录 `config.ini` 的 `[Enabled]` / `[TargetFps]` / `[LogFrames]` 的 `Value` 优先于 txt（`target_src=config.ini`）；`[Enabled]=0` 时 DllMain 直接返回，不创建事件/日志/线程；修改需重启原神；
 - `plugin.log`：构建标签、帧字段解析、Hook 结果、线程信息等；
 - 打开逐帧写盘后：`frames.csv`（`t_us,interval_us,wait_us,cpu`）与 `stats.csv`（按秒帧数/平均/等待/窗口计数）；
 - 其余：`launcher.log`、`shell.log`、`macro_boost.log`（均在 `%LOCALAPPDATA%\GenshinPace`）。
