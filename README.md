@@ -79,7 +79,7 @@ build.ps1               一键构建与打包
 
 ## 许可证与来源
 
-- 本项目采用 **MIT License**，Copyright (c) 2026 j88sfrrdb2-gif，见 [LICENSE](LICENSE)。
+- 本项目采用 **MIT License**，Copyright (c) 2026 ThisisZXD，见 [LICENSE](LICENSE)。
 - 帧率字段特征码定位与窗口 Hook 附加思路参考并改编自 [34736384/genshin-fps-unlock](https://github.com/34736384/genshin-fps-unlock)（MIT，Copyright (c) 2021-Present 34736384）；MIT 声明保留在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `LICENSES/genshin-fps-unlock-MIT.txt`。
 - MinHook 为 BSD-2-Clause（Copyright (C) 2009-2017 Tsuda Kageyu），许可证见 `third_party/minhook/LICENSE.txt` 与 `LICENSES/minhook-BSD-2-Clause.txt`。
 - v22-clean 只保留 Present 节拍器与帧率字段解锁；不含渲染/UI Hook 或其他项目代码。
