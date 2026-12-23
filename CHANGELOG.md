@@ -1,5 +1,13 @@
 # Changelog
 
+## v25-hotreload
+
+- Added automatic config hot reload: new `ConfigWatchThread` polls `config.ini` (or standalone txt files when `config.ini` is absent) every 500 ms, debounces writes, and applies changes without restarting the game.
+- Hot-applicable settings: `[TargetFps]` resets the fractional grid accumulator/next slot cleanly; `[LogFrames]` lazily opens/closes frames.csv+stats.csv; `[DoUnlock]` 0→1 resolves the frame field on demand and 1→0 stops writes; `[Enabled]` runtime 0 pauses pacing/unlock (hooks bypassed, not unloaded) and 1 resumes.
+- Logger thread now stays alive for live log toggle; log writes are serialized with a critical section; logger ring backlog is skipped when logging is enabled mid-run.
+- `plugin.log` startup line adds `hot_reload=1` and BUILD `unity-v25-hotreload`; config reload logs `CONFIG reload src=...`.
+- Shell hint and docs updated: configuration saved to txt files also hot reloads; no restart needed for normal target/log/unlock/enable changes. Present pacer math unchanged.
+
 ## v24-paceonly
 
 - Added `DoUnlock` switch: standalone default `do_unlock.txt=1` (field unlock retained as fallback); Fufu plugin default `[DoUnlock] Value=0` (pacing only: no frame-rate field discovery/writes, log prints `UNLOCK off (pacing only)`; Fufu's own UnlockerIsland handles unlock/VSync).

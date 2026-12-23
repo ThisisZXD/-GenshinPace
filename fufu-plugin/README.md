@@ -17,7 +17,11 @@
    - `目标帧率`（int，30–1000，默认 384；连续精确网格）
    - `启用内置解帧`（bool，Fufu 插件默认 **0**：只做 Present 节拍，由 Fufu 自带 UnlockerIsland 解帧/关 VSync；设 1 时由本插件用 il2cpp 特征码写帧率字段作为兜底）
    - `逐帧写盘`（bool，默认 0；开启后写 `%LOCALAPPDATA%\GenshinPace\frames.csv` / `stats.csv`）
-4. 修改配置后需要**重启原神**才会生效（DLL 在游戏启动时读取 `config.ini`）。
+4. **配置热重载**：在 Fufu 插件设置里修改并保存后约 0.5–1 秒内自动生效，**不需要重启原神**；`TargetFps`、`LogFrames`、`DoUnlock`、`Enabled` 都支持运行时热重载。日志会打印类似：
+   ```
+   CONFIG reload src=config.ini target_fps=384->368 nominal_us=2717 catchup_us=417
+   ```
+   如果直接手动编辑 `config.ini`，保存后同样自动热重载。`Enabled=0` 在运行中表示暂停节拍/解锁并绕过 Hook（Hook 不卸载）；再改回 1 自动恢复。
 
 ## 与 Fufu 自带 UnlockerIsland 的配合
 
@@ -34,7 +38,7 @@ FufuLauncher 通常会同时加载它自带的 `FuFuPlugin`（`FufuLauncher.Unlo
 
 - 存在同目录 `config.ini` 时，`[TargetFps]`、`[LogFrames]`、`[DoUnlock]`、`[Enabled]` 的 `Value` 优先生效（`target_src=config.ini`）；
 - 独立启动版（壳）目录没有 `config.ini`，仍使用 `target_fps.txt` / `do_unlock.txt` / `log_frames.txt`；
-- 日志在 `%LOCALAPPDATA%\GenshinPace\plugin.log`，首行 `BUILD=unity-v24-paceonly`，并显示 `do_unlock=0/1`。
+- 日志在 `%LOCALAPPDATA%\GenshinPace\plugin.log`，首行 `BUILD=unity-v25-hotreload`，并显示 `do_unlock=0/1`、`hot_reload=1`。
 
 ## 安全说明
 

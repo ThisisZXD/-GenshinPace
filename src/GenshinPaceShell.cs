@@ -752,7 +752,7 @@ namespace GenshinPaceShell
             FrostButton btnAttach = SmallButton("附加到运行中原神", 640, 38, 204, 32);
             btnAttach.Click += delegate { SaveOnly(); ops.AttachRunning(); };
             sec3.Controls.Add(btnAttach);
-            sec3.Controls.Add(MakeLabel("关闭内置解帧时由 Fufu 解帧（目标999+禁VSync），本插件只做节拍；默认关闭逐帧写盘。", 18, 76, 830, 20, Color.FromArgb(125, 164, 197), 8.2F, false));
+            sec3.Controls.Add(MakeLabel("关闭内置解帧时由 Fufu 解帧（目标999+禁VSync）。保存后约1秒热生效，无需重启原神。", 18, 76, 830, 20, Color.FromArgb(125, 164, 197), 8.2F, false));
 
             Panel logPanel = new Panel();
             logPanel.Location = new Point(24, 590);
@@ -979,7 +979,7 @@ namespace GenshinPaceShell
                 foreach (Process g in games) g.Dispose();
                 if (running)
                 {
-                    DialogResult r = MessageBox.Show(this, "需要重启原神才能使配置生效。\r\n现在结束当前原神并重新启动吗？", "九重霜星 · 帧率锁定",
+                    DialogResult r = MessageBox.Show(this, "配置保存后会自动热重载（无需重启即可生效）。\r\n是否还要结束当前原神并重新启动，以同时应用启动前清理/电源设置？", "九重霜星 · 帧率锁定",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (r != DialogResult.Yes) { UiLog("已保存配置，未重启游戏。"); return; }
                 }

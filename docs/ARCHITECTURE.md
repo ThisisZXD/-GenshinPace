@@ -1,4 +1,4 @@
-# 架构说明（v24-paceonly）
+# 架构说明（v25-hotreload）
 
 ## 组件
 
@@ -82,8 +82,9 @@ DLL 仅在可执行文件名包含 `YuanShen.exe` / `GenshinImpact.exe`（或诊
 
 ## 日志与配置
 
-- 独立壳同目录：`target_fps.txt`、`do_unlock.txt`、`log_frames.txt`（DLL 初始化时读取，修改需重启原神）；
-- FufuLauncher 插件目录：同目录 `config.ini` 的 `[Enabled]` / `[TargetFps]` / `[DoUnlock]` / `[LogFrames]` 的 `Value` 优先于 txt（`target_src=config.ini`）；`[Enabled]=0` 时 DllMain 直接返回，不创建事件/日志/线程；`[DoUnlock]=0` 时不解帧只节拍；修改需重启原神；
+- 独立壳同目录：`target_fps.txt`、`do_unlock.txt`、`log_frames.txt`；
+- FufuLauncher 插件目录：同目录 `config.ini` 的 `[Enabled]` / `[TargetFps]` / `[DoUnlock]` / `[LogFrames]` 的 `Value` 优先于 txt（`target_src=config.ini`）；游戏启动时 `[Enabled]=0` 则 DllMain 直接返回，不创建事件/日志/线程；`[DoUnlock]=0` 时不解帧只节拍；
+- **热重载（v25）**：`ConfigWatchThread` 每 500 ms 轮询配置文件指纹（`config.ini`，不存在时轮询三个 txt），检测到稳定变化后自动重载并在 `plugin.log` 打印 `CONFIG reload ...`；`TargetFps` 更换会重置网格累加器、下一槽位和 lastPresent，不重建 Hook；`LogFrames` 热开关由 `LoggerThread` 延迟打开/关闭文件；`Enabled` 运行中热切换为绕过 Hook/恢复；`DoUnlock` 0→1 时补跑 `ResolveFrameField()`；
 - `plugin.log`：构建标签、帧字段解析、Hook 结果、线程信息等；
 - 打开逐帧写盘后：`frames.csv`（`t_us,interval_us,wait_us,cpu`）与 `stats.csv`（按秒帧数/平均/等待/窗口计数）；
 - 其余：`launcher.log`、`shell.log`、`macro_boost.log`（均在 `%LOCALAPPDATA%\GenshinPace`）。

@@ -26,9 +26,10 @@ static int64_t g_periodUs = 500000;   // even FPS: 0.5 s period; odd FPS: 1 s pe
 static int g_framesPerPeriod = 192;   // targetFps/2 for even, targetFps for odd
 static int64_t g_nominalUs = 2604;
 static int64_t g_catchupUs = 400;     // bounded per-frame catch-up (~15% of nominal interval)
-static int g_gameFrameTarget = 999;
-static bool g_logFrames = true;
-static bool g_doUnlock = true;
+static std::atomic<int> g_gameFrameTarget{999};
+static std::atomic<bool> g_logFrames{true};
+static std::atomic<bool> g_doUnlock{true};
+static std::atomic<bool> g_enabled{true};
 static int64_t g_nextSlotUs = 0;
 static int64_t g_frac = 0; // fractional accumulator over g_framesPerPeriod frames
 
@@ -38,6 +39,8 @@ static FILE* g_log = nullptr;
 static HANDLE g_readyEvent = nullptr;
 static CRITICAL_SECTION g_cs;
 static bool g_csInit = false;
+static CRITICAL_SECTION g_logCs;
+static bool g_logCsInit = false;
 static int64_t g_freq = 0;
 
 static int64_t g_ft[RING];
@@ -60,11 +63,13 @@ static std::atomic<uint32_t> g_recHead{0}, g_recTail{0};
 
 static void Log(const char* fmt, ...) {
     if (!g_log) return;
+    if (g_logCsInit) EnterCriticalSection(&g_logCs);
     va_list ap; va_start(ap, fmt);
     vfprintf(g_log, fmt, ap);
     va_end(ap);
     fputc('\n', g_log);
     fflush(g_log);
+    if (g_logCsInit) LeaveCriticalSection(&g_logCs);
 }
 
 // Exported for SetWindowsHookEx(WH_GETMESSAGE) injection, like upstream
@@ -299,11 +304,11 @@ static void ResolveFrameField() {
 }
 
 static inline void GameUnlockTick() {
-    if (!g_doUnlock) return;
+    if (!g_enabled.load(std::memory_order_relaxed) || !g_doUnlock.load(std::memory_order_relaxed)) return;
     static uint32_t n = 0;
     if ((n++ % 24) != 0) return;
     if (int32_t* field = g_frameField.load(std::memory_order_acquire)) {
-        InterlockedExchange((volatile LONG*)field, (LONG)g_gameFrameTarget);
+        InterlockedExchange((volatile LONG*)field, (LONG)g_gameFrameTarget.load(std::memory_order_relaxed));
     }
 }
 
@@ -331,6 +336,7 @@ static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT f
     int c = g_callCount.fetch_add(1, std::memory_order_relaxed);
     if (c == 0) Log("hkPresent first call sc=%p cpu=%lu", sc, (unsigned long)GetCurrentProcessorNumber());
     EnsurePresentThreadPriority();
+    if (!g_enabled.load(std::memory_order_relaxed)) return g_present ? g_present(sc, sync, flags) : E_FAIL;
     GameUnlockTick();
     Pace();
     return g_present ? g_present(sc, sync, flags) : E_FAIL;
@@ -338,6 +344,7 @@ static HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* sc, UINT sync, UINT f
 
 static HRESULT STDMETHODCALLTYPE hkPresent1(IDXGISwapChain1* sc, UINT sync, UINT flags, const DXGI_PRESENT_PARAMETERS* pp) {
     EnsurePresentThreadPriority();
+    if (!g_enabled.load(std::memory_order_relaxed)) return g_present1 ? g_present1(sc, sync, flags, pp) : E_FAIL;
     GameUnlockTick();
     Pace();
     return g_present1 ? g_present1(sc, sync, flags, pp) : E_FAIL;
@@ -389,35 +396,204 @@ static bool FindPresentAddresses(void** outPresent, void** outPresent1) {
     return *outPresent != nullptr;
 }
 
+static int ClampTargetFps(int tf) {
+    if (tf < 30) return 30;
+    if (tf > 1000) return 1000;
+    return tf;
+}
+
+static void ApplyTargetFps(int tf) {
+    tf = ClampTargetFps(tf);
+    int64_t nominal = 1000000 / tf;
+    if (nominal < 1) nominal = 1;
+    int64_t catchup = nominal * 400 / 2604;
+    if (catchup < 20) catchup = 20;
+    int gft = (tf > 999) ? 1000 : 999;
+    int64_t now = QpcUs();
+    EnterCriticalSection(&g_cs);
+    g_targetFps = tf;
+    g_periodUs = 1000000;
+    g_framesPerPeriod = tf;
+    g_nominalUs = nominal;
+    g_catchupUs = catchup;
+    g_gameFrameTarget.store(gft, std::memory_order_relaxed);
+    g_frac = 0;
+    g_nextSlotUs = now;
+    g_lastPresentUs = 0;
+    LeaveCriticalSection(&g_cs);
+}
+
+static void ResetPaceState() {
+    int64_t now = QpcUs();
+    EnterCriticalSection(&g_cs);
+    g_frac = 0;
+    g_nextSlotUs = now;
+    g_lastPresentUs = 0;
+    LeaveCriticalSection(&g_cs);
+}
+
+static void SelfDir(wchar_t* out, size_t outCount) {
+    if (!out || outCount == 0) return;
+    GetModuleFileNameW(g_self, out, (DWORD)outCount);
+    wchar_t* slash = wcsrchr(out, L'\\');
+    if (slash) *slash = 0;
+}
+
+static bool FileExistsW(const wchar_t* path) {
+    DWORD a = GetFileAttributesW(path);
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static uint64_t FileStampW(const wchar_t* path) {
+    WIN32_FILE_ATTRIBUTE_DATA d = {};
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &d)) return 0;
+    uint64_t m = ((uint64_t)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
+    uint64_t sz = ((uint64_t)d.nFileSizeHigh << 32) | d.nFileSizeLow;
+    return m ^ (sz * 0x9e3779b97f4a7c15ULL);
+}
+
+static uint64_t Mix64(uint64_t h, uint64_t v) {
+    h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
+    return h;
+}
+
+static uint64_t ConfigFingerprint() {
+    wchar_t dir[MAX_PATH]; SelfDir(dir, MAX_PATH);
+    wchar_t p[MAX_PATH];
+    swprintf(p, MAX_PATH, L"%ls\\config.ini", dir);
+    if (FileExistsW(p)) return Mix64(0x1111111111111111ULL, FileStampW(p));
+    uint64_t h = 0x2222222222222222ULL;
+    const wchar_t* names[3] = { L"target_fps.txt", L"do_unlock.txt", L"log_frames.txt" };
+    for (int i = 0; i < 3; i++) {
+        swprintf(p, MAX_PATH, L"%ls\\%ls", dir, names[i]);
+        h = Mix64(h, FileStampW(p));
+    }
+    return h;
+}
+
+static void ReloadConfigFiles() {
+    wchar_t dir[MAX_PATH]; SelfDir(dir, MAX_PATH);
+    wchar_t cfgPath[MAX_PATH];
+    swprintf(cfgPath, MAX_PATH, L"%ls\\config.ini", dir);
+    bool hasIni = FileExistsW(cfgPath);
+
+    EnterCriticalSection(&g_cs);
+    int curTarget = g_targetFps;
+    LeaveCriticalSection(&g_cs);
+    bool curLog = g_logFrames.load(std::memory_order_relaxed);
+    bool curDo = g_doUnlock.load(std::memory_order_relaxed);
+    bool curEnabled = g_enabled.load(std::memory_order_relaxed);
+
+    int newTarget = curTarget;
+    bool newLog = curLog, newDo = curDo, newEnabled = curEnabled;
+    bool hasTarget = false, hasLog = false, hasDo = false, hasEnabled = false;
+    char val[64] = {};
+    const char* src = hasIni ? "config.ini" : "txt";
+
+    if (hasIni) {
+        if (ReadIniValue(cfgPath, "TargetFps", "Value", val, sizeof(val))) { newTarget = (int)(atof(val) + 0.5f); hasTarget = true; }
+        if (ReadIniValue(cfgPath, "DoUnlock", "Value", val, sizeof(val))) { newDo = atoi(val) != 0; hasDo = true; }
+        if (ReadIniValue(cfgPath, "LogFrames", "Value", val, sizeof(val))) { newLog = atoi(val) != 0; hasLog = true; }
+        if (ReadIniValue(cfgPath, "Enabled", "Value", val, sizeof(val))) { newEnabled = atoi(val) != 0; hasEnabled = true; }
+    } else {
+        newTarget = (int)(ReadPluginFloatFile("target_fps.txt", (float)curTarget) + 0.5f); hasTarget = true;
+        newDo = ReadPluginFloatFile("do_unlock.txt", curDo ? 1.0f : 0.0f) > 0.5f; hasDo = true;
+        newLog = ReadPluginFloatFile("log_frames.txt", curLog ? 1.0f : 0.0f) > 0.5f; hasLog = true;
+    }
+    newTarget = ClampTargetFps(newTarget);
+
+    if (hasTarget && newTarget != curTarget) {
+        ApplyTargetFps(newTarget);
+        int64_t nominal = 1000000 / newTarget; if (nominal < 1) nominal = 1;
+        int64_t catchup = nominal * 400 / 2604; if (catchup < 20) catchup = 20;
+        Log("CONFIG reload src=%s target_fps=%d->%d nominal_us=%lld catchup_us=%lld",
+            src, curTarget, newTarget, (long long)nominal, (long long)catchup);
+    }
+    if (hasLog && newLog != curLog) {
+        g_logFrames.store(newLog, std::memory_order_relaxed);
+        Log("CONFIG reload src=%s log_frames=%d->%d", src, (int)curLog, (int)newLog);
+    }
+    if (hasDo && newDo != curDo) {
+        if (newDo && !g_frameField.load(std::memory_order_acquire)) ResolveFrameField();
+        g_doUnlock.store(newDo, std::memory_order_relaxed);
+        Log("CONFIG reload src=%s do_unlock=%d->%d%s", src, (int)curDo, (int)newDo,
+            newDo ? " (UNLOCK field enabled)" : " (UNLOCK off / pacing only)");
+    }
+    if (hasEnabled && newEnabled != curEnabled) {
+        if (newEnabled) ResetPaceState();
+        g_enabled.store(newEnabled, std::memory_order_relaxed);
+        Log("CONFIG reload src=%s enabled=%d->%d%s", src, (int)curEnabled, (int)newEnabled,
+            newEnabled ? " (pacing resumed)" : " (paused; hooks bypass)");
+    }
+}
+
+static DWORD WINAPI ConfigWatchThread(LPVOID) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    uint64_t last = ConfigFingerprint();
+    for (;;) {
+        Sleep(500);
+        uint64_t cur = ConfigFingerprint();
+        if (cur == last) continue;
+        Sleep(120); // let Fufu finish writing config.ini atomically/fully
+        uint64_t stable = ConfigFingerprint();
+        if (stable != cur) continue;
+        last = stable;
+        ReloadConfigFiles();
+    }
+    return 0;
+}
+
 static DWORD WINAPI LoggerThread(LPVOID) {
-    if (!g_logFrames) return 0;
+    // Always alive so LogFrames can be toggled live via config hot reload.
     // The game process is confined to P-cores (0xFF); keep logging off the Present lane
     // on P6 at below-normal priority.
     SetThreadAffinityMask(GetCurrentThread(), (DWORD_PTR)0x40);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    wchar_t path[MAX_PATH];
+    wchar_t dirPath[MAX_PATH];
     const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
     if (!base) base = L"C:\\Windows\\Temp";
-    swprintf(path, MAX_PATH, L"%ls\\GenshinPace", base);
-    CreateDirectoryW(path, nullptr);
-    swprintf(path, MAX_PATH, L"%ls\\GenshinPace\\frames.csv", base);
-    FILE* f = _wfopen(path, L"w");
-    if (f) {
-        fprintf(f, "t_us,interval_us,wait_us,cpu\n");
-        fflush(f);
-    }
+    swprintf(dirPath, MAX_PATH, L"%ls\\GenshinPace", base);
+    CreateDirectoryW(dirPath, nullptr);
+    FILE* f = nullptr;
     FILE* st = nullptr;
-    swprintf(path, MAX_PATH, L"%ls\\GenshinPace\\stats.csv", base);
-    st = _wfopen(path, L"w");
-    if (st) {
-        fprintf(st, "second,frames,avg_fps,wait_ms_per_frame,window_count\n");
-        fflush(st);
-    }
+    bool logOpen = false;
     uint64_t lastFrames = 0;
     int second = 0;
     DWORD lastFlush = GetTickCount();
+    DWORD lastSecTick = GetTickCount();
     for (;;) {
         Sleep(50);
+        bool want = g_enabled.load(std::memory_order_relaxed) && g_logFrames.load(std::memory_order_relaxed);
+        if (want && !logOpen) {
+            wchar_t path[MAX_PATH];
+            swprintf(path, MAX_PATH, L"%ls\\frames.csv", dirPath);
+            f = _wfopen(path, L"w");
+            if (f) {
+                fprintf(f, "t_us,interval_us,wait_us,cpu\n");
+                fflush(f);
+            }
+            swprintf(path, MAX_PATH, L"%ls\\stats.csv", dirPath);
+            st = _wfopen(path, L"w");
+            if (st) {
+                fprintf(st, "second,frames,avg_fps,wait_ms_per_frame,window_count\n");
+                fflush(st);
+            }
+            g_recTail.store(g_recHead.load(std::memory_order_acquire), std::memory_order_release);
+            lastFrames = g_totalFrames.load(std::memory_order_relaxed);
+            second = 0;
+            lastFlush = GetTickCount();
+            lastSecTick = GetTickCount();
+            logOpen = true;
+            continue;
+        }
+        if (!want && logOpen) {
+            if (st) { fflush(st); fclose(st); st = nullptr; }
+            if (f) { fflush(f); fclose(f); f = nullptr; }
+            logOpen = false;
+            continue;
+        }
+        if (!want) continue;
+
         uint32_t h = g_recHead.load(std::memory_order_acquire);
         uint32_t t = g_recTail.load(std::memory_order_relaxed);
         if (f && t != h) {
@@ -429,7 +605,6 @@ static DWORD WINAPI LoggerThread(LPVOID) {
             g_recTail.store(t, std::memory_order_release);
             if (GetTickCount() - lastFlush > 1500) { fflush(f); lastFlush = GetTickCount(); }
         }
-        static DWORD lastSecTick = GetTickCount();
         DWORD nowTick = GetTickCount();
         if (st && nowTick - lastSecTick >= 1000) {
             lastSecTick = nowTick;
@@ -501,7 +676,7 @@ static DWORD WINAPI InitThread(LPVOID) {
     // Resolve the frame-rate field before enabling Present hooks so the first
     // paced frame can already keep the game cap high. When DoUnlock=0 we are a
     // pacing-only layer (e.g. Fufu's own UnlockerIsland handles unlock/VSync).
-    if (g_doUnlock) ResolveFrameField();
+    if (g_doUnlock.load(std::memory_order_relaxed)) ResolveFrameField();
     else Log("UNLOCK off (pacing only)");
     if (MH_CreateHook(addrPresent, (void*)&hkPresent, (void**)&g_present) != MH_OK) {
         Log("MH_CreateHook Present failed"); return 0;
@@ -538,9 +713,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         bool fufuEnabled = true;
         if (ReadIniValue(cfgPath, "Enabled", "Value", iniVal, sizeof(iniVal))) fufuEnabled = atoi(iniVal) != 0;
         if (!fufuEnabled) return TRUE;
-        g_doUnlock = true;
-        if (ReadIniValue(cfgPath, "DoUnlock", "Value", iniVal, sizeof(iniVal))) g_doUnlock = atoi(iniVal) != 0;
-        else g_doUnlock = ReadPluginFloatFile("do_unlock.txt", 1.0f) > 0.5f;
+        g_enabled.store(true, std::memory_order_relaxed);
+        g_doUnlock.store(true, std::memory_order_relaxed);
+        if (ReadIniValue(cfgPath, "DoUnlock", "Value", iniVal, sizeof(iniVal))) g_doUnlock.store(atoi(iniVal) != 0, std::memory_order_relaxed);
+        else g_doUnlock.store(ReadPluginFloatFile("do_unlock.txt", 1.0f) > 0.5f, std::memory_order_relaxed);
         g_readyEvent = CreateEventW(nullptr, TRUE, FALSE, L"Local\\GenshinPaceReady");
         wchar_t path[MAX_PATH];
         const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
@@ -552,6 +728,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         QueryPerformanceFrequency((LARGE_INTEGER*)&g_freq);
         g_originUs = QpcUs();
         InitializeCriticalSection(&g_cs); g_csInit = true;
+        InitializeCriticalSection(&g_logCs); g_logCsInit = true;
         timeBeginPeriod(1);
         int tf = 384;
         const char* targetSrc = "target_fps.txt";
@@ -561,34 +738,27 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         } else {
             tf = (int)(ReadPluginFloatFile("target_fps.txt", 384.0f) + 0.5f);
         }
-        if (tf < 30) tf = 30;
-        if (tf > 1000) tf = 1000;
-        g_targetFps = tf;
+        tf = ClampTargetFps(tf);
         // Continuous exact average grid: targetFps frames per 1,000,000 us using a
         // fractional accumulator, so every interval is floor/ceil(1e6/targetFps) and
         // there is no quota or cap per 0.5 s / 1 s window. For 384 this is the same
         // 2604/2605 us grid as before (192 frames span exactly 500000 us).
-        g_periodUs = 1000000;
-        g_framesPerPeriod = tf;
-        if (g_framesPerPeriod < 1) g_framesPerPeriod = 1;
-        g_nominalUs = g_periodUs / g_framesPerPeriod;
-        if (g_nominalUs < 1) g_nominalUs = 1;
-        g_catchupUs = g_nominalUs * 400 / 2604;
-        if (g_catchupUs < 20) g_catchupUs = 20;
-        g_gameFrameTarget = (g_targetFps > 999) ? 1000 : 999;
+        ApplyTargetFps(tf);
         const char* logSrc = "log_frames.txt";
         if (ReadIniValue(cfgPath, "LogFrames", "Value", iniVal, sizeof(iniVal))) {
-            g_logFrames = atoi(iniVal) != 0;
+            g_logFrames.store(atoi(iniVal) != 0, std::memory_order_relaxed);
             logSrc = "config.ini";
         } else {
-            g_logFrames = ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f;
+            g_logFrames.store(ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f, std::memory_order_relaxed);
         }
-        Log("GenshinPace BUILD=unity-v24-paceonly pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d target_src=%s log_src=%s path=%ls",
+        Log("GenshinPace BUILD=unity-v25-hotreload pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
             (unsigned long)GetCurrentProcessId(), (long long)g_freq, g_targetFps,
             (long long)g_periodUs, g_framesPerPeriod, (long long)g_nominalUs, (long long)g_catchupUs,
-            g_gameFrameTarget, (int)g_doUnlock, (int)g_logFrames, targetSrc, logSrc, selfPath);
-        if (!g_logFrames) Log("FRAME LOG off (no frames.csv / stats.csv writes)");
+            g_gameFrameTarget.load(std::memory_order_relaxed), (int)g_doUnlock.load(std::memory_order_relaxed),
+            (int)g_logFrames.load(std::memory_order_relaxed), targetSrc, logSrc, selfPath);
+        if (!g_logFrames.load(std::memory_order_relaxed)) Log("FRAME LOG off (no frames.csv / stats.csv writes)");
         CreateThread(nullptr, 0, LoggerThread, nullptr, 0, nullptr);
+        CreateThread(nullptr, 0, ConfigWatchThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, InitThread, nullptr, 0, nullptr);
     }
     return TRUE;

@@ -1,4 +1,4 @@
-九重霜星 · 帧率锁定 v24-paceonly 使用说明
+九重霜星 · 帧率锁定 v25-hotreload 使用说明
 
 一、定位
 这是一个干净的帧率工具：只做两件事——
@@ -48,11 +48,11 @@
 六、FufuLauncher 插件版
 - 发布包内 `FufuPlugin\GenshinPace\` 包含 `GenshinPace.dll` 与 `config.ini`，复制到 `<FufuLauncher>\Plugins\GenshinPace\` 后重启 FufuLauncher 即可识别为插件。
 - `config.ini` 支持：
-  - `[Enabled] Value = 1/0`：是否启用 GenshinPace（0 时 DLL 不初始化/不装 Hook）；
+  - `[Enabled] Value = 1/0`：是否启用 GenshinPace（游戏启动时 0 则 DLL 不初始化/不装 Hook；运行中改 0 则暂停节拍/解锁并绕过 Hook，再改 1 自动恢复）；
   - `[TargetFps] Value = 384`：30–1000，连续精确网格目标；
   - `[DoUnlock] Value = 0/1`：1=由本插件写帧率字段兜底；0=只做节拍（Fufu 模式默认 0，由 Fufu 解帧）；
   - `[LogFrames] Value = 0/1`：逐帧写盘。
-  在 Fufu 插件设置中修改后需**重启原神**生效。
+  在 Fufu 插件设置中修改并保存后约 0.5–1 秒自动热重载，**无需重启原神**；日志会打印 `CONFIG reload src=config.ini target_fps=384->368 ...`。独立壳的 `target_fps.txt` / `do_unlock.txt` / `log_frames.txt` 同样支持热重载。
 - 建议 Fufu 自带 UnlockerIsland 的解锁目标设为 999/1000、禁用垂直同步保持开启，由 GenshinPace 负责精确节拍；不要让两边都锁 384。
 - 有 `config.ini` 时优先于同目录 `target_fps.txt`/`log_frames.txt`；独立壳版不含 `config.ini`，继续用 txt 配置。
 - 注意：FufuLauncher 只是另一种 DLL 加载/配置载体，同样属于第三方注入；请自行评估风险，保持游戏目录反作弊文件完整。

@@ -2,13 +2,13 @@
 
 ## 发布前检查清单
 
-1. 更新 `VERSION`（如 `v24-paceonly`）与 `CHANGELOG.md`；
+1. 更新 `VERSION`（如 `v25-hotreload`）与 `CHANGELOG.md`；
 2. 运行 `.\build.ps1 -Package`，得到 `dist/` 与 `release/GenshinPace-<version>-win64.zip`；
 3. 在干净虚拟机或另一台 Windows 上从源码构建一次，核对功能与 `SHA256SUMS.txt`；
 4. 记录构建环境（Windows 版本、Zig 0.14.1、csc 文件名/版本）；
 5. 检查仓库中无个人路径、密钥、日志、`电源备份.json`、`frames.csv`、`stats.csv`；
 6. 确认 `LICENSE`（MIT）与 `THIRD_PARTY_NOTICES.md`、`LICENSES/` 完整；
-7. 创建 git tag（如 `v24-paceonly`），上传源码 zip 与 release zip + 对应 SHA-256；
+7. 创建 git tag（如 `v25-hotreload`），上传源码 zip 与 release zip + 对应 SHA-256；
 8. 在 release notes 中再次写明：非官方、可能违反 ToS、无法保证账号安全、不是反作弊白名单。
 
 ## SignPath 免费开源签名
