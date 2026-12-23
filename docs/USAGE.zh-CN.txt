@@ -1,0 +1,48 @@
+九重霜星 · 帧率锁定 v22-clean 使用说明
+
+一、定位
+这是一个干净的帧率工具：只做两件事——
+1. 通过上游 genshin-fps-unlock 同款特征码定位并写入游戏帧率字段（不调用游戏内部函数）；
+2. 通过 DXGI Present/Present1 Hook 按连续精确网格限制帧提交节奏。
+不 Hook 渲染倍率，不隐藏/修改伤害跳字，不修改游戏玩法数据，不加载内核驱动。
+
+二、启动
+1. 双击「九重霜星-帧率锁定.exe」，UAC 弹窗点“是”。
+2. 设置目标帧率（默认 384，可 30–1000）以及是否开启「逐帧写盘」。
+3. 请先在游戏内关闭“垂直同步”，输出分辨率保持 2560×1440 或 3840×2160 全屏。
+4. 点「保存并重启原神」。壳会按勾选清理后台、暂退 Process Lasso 界面（保留后台规则）、应用电源设置，然后挂起启动原神并注入插件；启动成功后壳自动最小化。
+5. 如果原神已经在运行且还没加载插件，可点「附加到运行中原神」：启动器用 WH_GETMESSAGE 窗口 Hook 把插件加载进当前游戏，无需重启；插件会 Pin 住模块防止 Hook 卸载时 DLL 被卸载。日常仍推荐「保存并重启原神」，以便从第一帧开始节拍控制。
+6. 游戏过程中让壳保持打开/最小化；关闭壳会恢复 Process Lasso 界面、后台进程优先级和电源方案。
+
+三、功能
+- 目标帧率：30–1000 FPS，默认 384。采用连续精确平均网格：间隔在 floor/ceil(1e6/目标帧率) 微秒间分数步进交替，无 0.5s/1s 窗口配额。
+  - 384 → 2604/2605 µs 交替（平均 384.000 FPS）
+  - 626 → 1597/1598 µs 交替（平均 626.000 FPS）
+  目标必须低于游戏自身可达到的帧率。
+- 帧率解锁：用 il2cpp 特征码扫描 `B9 3C 00 00 00 E8` 追踪帧率字段并周期写入 999；不调用游戏内部函数，不依赖固定 RVA。游戏内垂直同步必须关闭。
+- 逐帧写盘：开关式，默认关；开启后写 %LOCALAPPDATA%\GenshinPace\frames.csv 与 stats.csv，仅用于排查长帧。
+- 清后台：结束 msedge/chrome/firefox/QQ/微信/steam/壁纸/录屏/网盘等非必需后台应用；把 ChatGPT、codex-plus-plus、msedgewebview2、GameViewer、WindowsTerminal 降为 Idle。
+- Process Lasso：只关闭 ProcessLasso 界面进程，保留 ProcessGovernor 后台进程和规则；未检测到 ProcessGovernor 时跳过。退出壳时尝试恢复界面。
+- 电源：切换到内置高性能方案，关闭核心停放、EPP/EPP1=0；备份到 电源备份.json，退出/恢复时切回原方案。
+- 固定调度：原神 P 核 0xFF、High；Present 线程 HIGHEST + 0xBE；日志线程 P6 低优先级；宏进程由 MacroBoost 守护为 High + E 核 0xFF00（匹配名称含 九重/偷2A/T3，可在 src/macroblaunch.cpp 修改）。
+
+四、文件
+- 九重霜星-帧率锁定.exe：图形壳（.NET Framework 4.8 WinForms）
+- GenshinPaceLauncher.exe：挂起启动+注入启动器；`--attach` 窗口 Hook 附加；`--exe "<YuanShen.exe>"` 可指定游戏路径
+- GenshinPace.dll：Present 节拍 + 帧率字段解锁插件
+- MacroBoost.exe：宏进程优先级/亲和性守护
+- target_fps.txt / log_frames.txt：壳写入的配置
+- 电源备份.json：电源方案备份（首次应用时生成）
+- SHA256SUMS.txt：发布物校验和
+- 日志：%LOCALAPPDATA%\GenshinPace\plugin.log、launcher.log、shell.log、macro_boost.log
+
+五、恢复/卸载
+- 在壳里点「恢复并退出」恢复 Process Lasso 界面、后台优先级和电源方案。
+- 停用：关闭游戏与壳，删除本文件夹；如 Process Lasso 界面被暂退，手动启动即可。
+- 游戏分辨率/全屏异常：在游戏内设为全屏并选 2560×1440 或 3840×2160。
+
+六、注意
+- v22-clean 仅依赖动态获取的 Present 地址与 il2cpp 特征码，不绑定特定游戏 RVA；但游戏更新仍可能改变字段特征或引入新保护，plugin.log 会给出提示。
+- 需要游戏内关闭垂直同步，否则帧率仍会被 VSync 限制。
+- 本项目为第三方进程注入工具，非 miHoYo 官方工具；可能违反游戏用户协议或触发反作弊，无法保证账号安全。请自行评估是否使用；不要用于违规用途。
+- 目标 626 等高档需要硬件实际能持续产出高于目标的帧；插件不能凭空提升性能。

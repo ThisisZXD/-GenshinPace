@@ -1,0 +1,29 @@
+# Build outputs
+dist/
+release/
+build/
+tools/
+*.o
+*.obj
+*.pdb
+*.lib
+*.exp
+*.dll
+*.exe
+!docs/**/*.exe
+!release/**/*.exe
+
+# Local runtime data / secrets
+frames.csv
+stats.csv
+plugin.log
+launcher.log
+shell.log
+macro_boost.log
+test_result.txt
+电源备份.json
+*.user
+*.suo
+.vs/
+.idea/
+__pycache__/

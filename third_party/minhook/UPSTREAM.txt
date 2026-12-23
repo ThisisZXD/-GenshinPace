@@ -1,0 +1,4 @@
+Upstream: https://github.com/TsudaKageyu/minhook
+License: BSD 2-Clause (see LICENSE.txt)
+Vendored snapshot: source files in this directory are pinned as part of this repository.
+The build script compiles buffer.c, hook.c, trampoline.c and hde/hde64.c from source with Zig 0.14.1.
