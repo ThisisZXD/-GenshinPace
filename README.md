@@ -1,4 +1,4 @@
-﻿# GenshinPace（九重霜星 · 帧率锁定）v22-clean
+# GenshinPace（九重霜星 · 帧率锁定）v22-clean
 
 一个干净的 Windows 用户态《原神》帧率解锁与精确节拍工具：
 
@@ -39,9 +39,15 @@
 5. 保持壳打开或最小化；关闭壳会恢复 Process Lasso 界面、后台优先级和电源方案。
 6. 原神已在运行时也可点「附加到运行中原神」用窗口 Hook 附加；默认挂起启动仍是从第一帧接管节拍的首选。
 
-默认游戏路径为 `D:\miHoYo Launcher\games\Genshin Impact Game\YuanShen.exe`。若不同，可直接运行 `GenshinPaceLauncher.exe --exe "你的\YuanShen.exe"`，或修改 `src/launcher.cpp` 默认路径后重新构建。
+**游戏路径自动检测**：启动器会依次尝试：
+1. `--exe "<YuanShen.exe 路径>"` 参数；
+2. 壳/启动器同目录的 `game_path.txt`（UTF-8，一行完整 exe 路径；壳里点「选择游戏路径」可自动写入）；
+3. Windows 卸载注册表中「原神 / Genshin Impact」的 `InstallLocation` / `DisplayIcon` / `UninstallString` 推算出的 `games\Genshin Impact Game\YuanShen.exe`（也兼容 `GenshinImpact.exe`）；
+4. 启动器上级目录与各固定磁盘的常见安装位置。
 
-配置文件：`target_fps.txt`、`log_frames.txt`、`电源备份.json`。日志：`%LOCALAPPDATA%\GenshinPace\plugin.log`、`launcher.log`、`shell.log`、`macro_boost.log`。
+因此朋友拿到压缩包不需要你本机的盘符路径；如果自动检测失败，在壳里点「选择游戏路径」选中 `YuanShen.exe` 即可（写入 `game_path.txt`）。
+
+配置文件：`target_fps.txt`、`log_frames.txt`、`game_path.txt`（可选）、`电源备份.json`。日志：`%LOCALAPPDATA%\GenshinPace\plugin.log`、`launcher.log`、`shell.log`、`macro_boost.log`。
 
 ## 构建
 

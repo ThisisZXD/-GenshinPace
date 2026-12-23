@@ -575,6 +575,13 @@ namespace GenshinPaceShell
             BuildUi();
             LoadConfigs();
             UiLog("壳已启动。配置目录：" + baseDir);
+            try
+            {
+                string gp = Path.Combine(baseDir, "game_path.txt");
+                if (File.Exists(gp)) UiLog("自定义游戏路径：" + File.ReadAllText(gp).Trim());
+                else UiLog("游戏路径：自动检测（可用“选择游戏路径”指定）");
+            }
+            catch { }
         }
 
         void BuildUi()
@@ -709,6 +716,9 @@ namespace GenshinPaceShell
                 sec1.Controls.Add(b);
                 px += 68;
             }
+            FrostButton btnPath = SmallButton("选择游戏路径", 674, 45, 172, 30);
+            btnPath.Click += delegate { PickGamePath(); };
+            sec1.Controls.Add(btnPath);
             sec1.Controls.Add(MakeLabel("连续精确网格：384 档 2604/2605 µs 交替，无 0.5s 窗口配额；其他档按 1s 内 T 帧分数步进。", 18, 86, 830, 20, Color.FromArgb(125, 164, 197), 8.0F, false));
             sec1.Controls.Add(MakeLabel("干净口径：只写游戏帧率字段 + Present 精确节拍，不 Hook 渲染/UI；请保持游戏内垂直同步关闭。", 18, 110, 830, 20, Color.FromArgb(125, 164, 197), 8.0F, false));
 
@@ -870,6 +880,25 @@ namespace GenshinPaceShell
             c.BackColor = Color.FromArgb(7, 21, 38);
             c.ForeColor = Color.FromArgb(235, 247, 255);
             c.Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold);
+        }
+
+        void PickGamePath()
+        {
+            try
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Title = "选择原神程序（YuanShen.exe 或 GenshinImpact.exe）";
+                    dlg.Filter = "原神程序|YuanShen.exe;GenshinImpact.exe|所有可执行文件|*.exe";
+                    dlg.CheckFileExists = true;
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        ShellOps.WriteText(Path.Combine(baseDir, "game_path.txt"), dlg.FileName);
+                        UiLog("游戏路径已保存：" + dlg.FileName);
+                    }
+                }
+            }
+            catch (Exception ex) { UiLog("选择游戏路径失败：" + ex.Message); }
         }
 
         void LoadConfigs()

@@ -95,6 +95,175 @@ static bool AttachViaWindowHook(HWND wnd, const std::wstring& dllPath) {
     return false;
 }
 
+static bool FileExistsW(const std::wstring& p) {
+    DWORD a = GetFileAttributesW(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static void TrimPath(std::wstring& s) {
+    while (!s.empty() && (s.front() == L' ' || s.front() == L'\t' || s.front() == L'"' || s.front() == L'\r' || s.front() == L'\n')) s.erase(s.begin());
+    while (!s.empty() && (s.back() == L' ' || s.back() == L'\t' || s.back() == L'"' || s.back() == L'\r' || s.back() == L'\n')) s.pop_back();
+}
+
+static bool TryGameAt(const std::wstring& rootIn, std::wstring& out, const wchar_t* source) {
+    std::wstring root = rootIn;
+    TrimPath(root);
+    if (root.empty()) return false;
+    if (FileExistsW(root)) {
+        std::wstring low = root;
+        for (auto& c : low) c = towlower(c);
+        if (low.size() >= 4 && (low.substr(low.size() - 4) == L".exe")) {
+            out = root;
+            Log("Game exe found via %ls: %ls", source, out.c_str());
+            return true;
+        }
+    }
+    while (!root.empty() && (root.back() == L'\\' || root.back() == L'/')) root.pop_back();
+    if (root.empty()) return false;
+    static const wchar_t* rels[] = {
+        L"\\games\\Genshin Impact Game\\YuanShen.exe",
+        L"\\games\\Genshin Impact Game\\GenshinImpact.exe",
+        L"\\Genshin Impact Game\\YuanShen.exe",
+        L"\\Genshin Impact Game\\GenshinImpact.exe",
+        L"\\YuanShen.exe",
+        L"\\GenshinImpact.exe"
+    };
+    for (const wchar_t* rel : rels) {
+        std::wstring p = root + rel;
+        if (FileExistsW(p)) {
+            out = p;
+            Log("Game exe found via %ls: %ls", source, out.c_str());
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool ReadGamePathFile(const std::wstring& exeDir, std::wstring& out) {
+    std::wstring cfg = exeDir + L"\\game_path.txt";
+    FILE* f = _wfopen(cfg.c_str(), L"rb");
+    if (!f) return false;
+    char buf[2048] = {};
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    if (n == 0) return false;
+    size_t off = 0;
+    if (n >= 3 && (unsigned char)buf[0] == 0xEF && (unsigned char)buf[1] == 0xBB && (unsigned char)buf[2] == 0xBF) off = 3;
+    size_t end = off;
+    while (end < n && buf[end] != '\r' && buf[end] != '\n' && buf[end] != 0) end++;
+    if (end <= off) return false;
+    wchar_t wbuf[1024] = {};
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, buf + off, (int)(end - off), wbuf, 1023);
+    if (wlen <= 0) wlen = MultiByteToWideChar(CP_ACP, 0, buf + off, (int)(end - off), wbuf, 1023);
+    if (wlen <= 0) return false;
+    wbuf[wlen] = 0;
+    std::wstring p = wbuf;
+    TrimPath(p);
+    if (TryGameAt(p, out, L"game_path.txt")) return true;
+    if (!p.empty()) Log("game_path.txt path not found: %ls", p.c_str());
+    return false;
+}
+
+static bool GetRegStr(HKEY h, const wchar_t* value, std::wstring& out) {
+    DWORD type = 0, bytes = 0;
+    if (RegQueryValueExW(h, value, nullptr, &type, nullptr, &bytes) != ERROR_SUCCESS) return false;
+    if (type != REG_SZ && type != REG_EXPAND_SZ) return false;
+    std::vector<wchar_t> buf(bytes / sizeof(wchar_t) + 2);
+    DWORD sz = bytes;
+    if (RegQueryValueExW(h, value, nullptr, &type, (LPBYTE)buf.data(), &sz) != ERROR_SUCCESS) return false;
+    out.assign(buf.data());
+    if (type == REG_EXPAND_SZ) {
+        wchar_t exp[MAX_PATH * 2] = {};
+        DWORD n = ExpandEnvironmentStringsW(out.c_str(), exp, MAX_PATH * 2);
+        if (n > 0 && n < MAX_PATH * 2) out = exp;
+    }
+    return true;
+}
+
+static bool ProbeUninstallKey(HKEY parent, const wchar_t* basePath, const wchar_t* subName, std::wstring& out) {
+    std::wstring full = (basePath && *basePath) ? (std::wstring(basePath) + L"\\" + subName) : std::wstring(subName);
+    HKEY k = nullptr;
+    if (RegOpenKeyExW(parent, full.c_str(), 0, KEY_READ, &k) != ERROR_SUCCESS) return false;
+    std::wstring name;
+    bool hit = false;
+    if (GetRegStr(k, L"DisplayName", name) &&
+        (name.find(L"原神") != std::wstring::npos || name.find(L"Genshin Impact") != std::wstring::npos)) {
+        std::wstring v;
+        if (GetRegStr(k, L"InstallLocation", v) && TryGameAt(v, out, L"registry InstallLocation")) hit = true;
+        if (!hit && GetRegStr(k, L"DisplayIcon", v)) {
+            v = v.substr(0, v.find(L','));
+            std::wstring dir = DirOf(v.c_str());
+            for (int up = 0; up < 4 && !hit && !dir.empty() && dir != L"."; up++) {
+                if (TryGameAt(dir, out, L"registry DisplayIcon")) { hit = true; break; }
+                dir = DirOf(dir.c_str());
+            }
+        }
+        if (!hit && GetRegStr(k, L"UninstallString", v)) {
+            v = v.substr(0, v.find(L" --"));
+            TrimPath(v);
+            std::wstring dir = DirOf(v.c_str());
+            if (TryGameAt(dir, out, L"registry UninstallString")) hit = true;
+        }
+    }
+    RegCloseKey(k);
+    return hit;
+}
+
+static bool ProbeRegistry(std::wstring& out) {
+    struct Root { HKEY h; const wchar_t* path; };
+    static const Root roots[] = {
+        { HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall" },
+        { HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall" },
+        { HKEY_CURRENT_USER, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall" }
+    };
+    for (const auto& r : roots) {
+        HKEY key = nullptr;
+        if (RegOpenKeyExW(r.h, r.path, 0, KEY_READ, &key) != ERROR_SUCCESS) continue;
+        DWORD idx = 0;
+        wchar_t sub[256];
+        for (;;) {
+            DWORD len = 255;
+            LONG st = RegEnumKeyExW(key, idx++, sub, &len, nullptr, nullptr, nullptr, nullptr);
+            if (st != ERROR_SUCCESS) break;
+            sub[len] = 0;
+            if (ProbeUninstallKey(key, nullptr, sub, out)) {
+                RegCloseKey(key);
+                return true;
+            }
+        }
+        RegCloseKey(key);
+    }
+    return false;
+}
+
+static bool FindGameExe(const std::wstring& exeDir, std::wstring& out) {
+    if (ReadGamePathFile(exeDir, out)) return true;
+    if (ProbeRegistry(out)) return true;
+    std::wstring root = exeDir;
+    std::wstring p = DirOf(root.c_str());
+    for (int up = 0; up < 3 && !p.empty() && p != L"."; up++) {
+        if (TryGameAt(p, out, L"launcher directory")) return true;
+        p = DirOf(p.c_str());
+    }
+    for (wchar_t d = L'C'; d <= L'Z'; d++) {
+        wchar_t drv[4] = { d, L':', L'\\', 0 };
+        if (GetDriveTypeW(drv) != DRIVE_FIXED) continue;
+        std::wstring r = drv;
+        static const wchar_t* common[] = {
+            L"miHoYo Launcher",
+            L"Program Files\\miHoYo Launcher",
+            L"Program Files (x86)\\miHoYo Launcher",
+            L"Games"
+        };
+        for (const wchar_t* c : common) {
+            if (TryGameAt(r + c, out, L"common path")) return true;
+        }
+        if (TryGameAt(r + L"Genshin Impact Game", out, L"common path")) return true;
+    }
+    Log("Game exe not found. Put the full YuanShen.exe path in game_path.txt or pass --exe <path>.");
+    return false;
+}
+
 static DWORD FindGamePid() {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return 0;
@@ -102,7 +271,7 @@ static DWORD FindGamePid() {
     DWORD best = 0;
     if (Process32FirstW(snap, &pe)) {
         do {
-            if (_wcsicmp(pe.szExeFile, L"YuanShen.exe") == 0) {
+            if (_wcsicmp(pe.szExeFile, L"YuanShen.exe") == 0 || _wcsicmp(pe.szExeFile, L"GenshinImpact.exe") == 0) {
                 if (pe.th32ProcessID != GetCurrentProcessId()) best = pe.th32ProcessID;
             }
         } while (Process32NextW(snap, &pe));
@@ -217,14 +386,21 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     if (pid == 0) {
-        wchar_t gameExe[MAX_PATH] = L"D:\\miHoYo Launcher\\games\\Genshin Impact Game\\YuanShen.exe";
-        if (!targetExe.empty()) wcscpy(gameExe, targetExe.c_str());
-        std::wstring gameDir = DirOf(gameExe);
+        std::wstring gameExe;
+        if (!targetExe.empty()) {
+            gameExe = targetExe;
+            if (!FileExistsW(gameExe)) Log("--exe path not found: %ls", gameExe.c_str());
+        } else if (!FindGameExe(exeDir, gameExe)) {
+            Log("Game exe not found; create game_path.txt or pass --exe <path to YuanShen.exe>.");
+            if (g_log) fclose(g_log);
+            return 4;
+        }
+        std::wstring gameDir = DirOf(gameExe.c_str());
         std::wstring cmd = L"\""; cmd += gameExe; cmd += L"\"";
         STARTUPINFOW si = { sizeof(si) };
         PROCESS_INFORMATION pi = {};
         Log("Starting suspended: %ls", cmd.c_str());
-        if (!CreateProcessW(gameExe, &cmd[0], nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, gameDir.c_str(), &si, &pi)) {
+        if (!CreateProcessW(gameExe.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, gameDir.c_str(), &si, &pi)) {
             Log("CreateProcess failed err=%lu", (unsigned long)GetLastError());
             if (g_log) fclose(g_log);
             return 4;

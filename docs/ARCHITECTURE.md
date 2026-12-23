@@ -9,6 +9,15 @@
 | `九重霜星-帧率锁定.exe` | WinForms 壳：目标帧率/日志开关、重启/附加、后台清理、Process Lasso 界面暂退、电源方案、恢复 |
 | `MacroBoost.exe` | 守护进程：每秒查找名称含 `九重`/`偷2A`/`T3` 的宏进程，设为 High + E 核 `0xFF00` |
 
+## 游戏路径检测
+
+`launcher.cpp` 在启动游戏前按以下顺序定位 exe（不依赖开发机固定盘符）：
+
+1. `--exe "<path>"`；
+2. 同目录 `game_path.txt`（壳的「选择游戏路径」会写入 UTF-8 路径）；
+3. 卸载注册表（HKLM/HKCU，含 WOW6432Node）中 DisplayName 含 `原神` 或 `Genshin Impact` 的 `InstallLocation` / `DisplayIcon` / `UninstallString`，尝试 `<root>\games\Genshin Impact Game\YuanShen.exe` 等相对路径；
+4. 启动器上级目录、各固定磁盘的常见安装目录。
+
 ## 注入路径
 
 ### 默认：挂起启动 + 最小远程注入
