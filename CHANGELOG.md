@@ -1,5 +1,30 @@
 # Changelog
 
+## v28-purify
+
+- Added Windows system tune step to Cleaner and full shell (backup/restore via `%LOCALAPPDATA%\GenshinPace\windows_tune\manifest.tsv`):
+  - Game Mode ON (`AutoGameModeEnabled=1`, `AllowAutoGameMode=1`) and Game Bar/DVR recording off (`GameDVR_Enabled=0`, `AppCaptureEnabled=0`, `HistoricalCaptureEnabled=0`, `AudioCaptureEnabled=0`);
+  - UWP background apps off (`HKCU\...\BackgroundAccessApplications\GlobalUserDisabled=1`, policy `AppPrivacy\LetAppsRunInBackground=2`);
+  - Widgets/news attempted via `Dsh\AllowNewsAndInterests=0` + `TaskbarDa=0`; if Windows UCPD denies the write, log the failure and leave the values untouched (not added to restore manifest) with a manual Settings hint; Defender game-dir detection validates YuanShen.exe/GenshinImpact.exe and checks `games\Genshin Impact Game`; manifest entries are only recorded after registry writes succeed;
+  - Windows Update: keep valid existing ActiveHours or set 14:00–08:00, `SmartActiveHoursState=0`, disable `IsContinuousInnovationOptedIn` (HKCU+HKLM);
+  - Defender exclusions for auto-detected game directory + `%LOCALAPPDATA%\GenshinPace` via PowerShell, skipping existing paths, recorded/removable on restore;
+  - Disable and stop `WSearch` Windows Search indexing service with original start type/running state saved.
+- Cleaner UI adds sixth checkbox; full shell adds Windows tune checkbox; CleanupAll gets `winTune` parameter; RestoreAll restores Windows tune too.
+- Cleaner CLI adds `--win-tune-only` and `--win-restore-only`; package adds `Windows优化.bat` / `恢复Windows优化.bat`; standalone cleaner zip renamed `GenshinPaceCleaner-v2.zip`.
+- Present pacer/plugin core unchanged (unity-v25-hotreload).
+
+## v27-purify
+
+- Cleaner and full shell now include "disable nonessential startup items/services/tasks (restorable)" with persistent backup manifest under `%LOCALAPPDATA%\GenshinPace\startup_backup`:
+  - HKCU/HKLM/32-bit Run entries matching GameViewer, MuMuPlayerService, QuarkCloudDriveUpdater, QQMusic, DingTalk, Mozilla-Firefox, MicrosoftEdgeAutoLaunch, CodexPlusPlusWatcher, AweSun;
+  - Startup folder shortcuts CodexPlusPlusWatcher.lnk, No Reload Mod Manager.lnk;
+  - Services GameViewerService, MuMuRemoteService (startup type saved, stopped, set disabled);
+  - Scheduled tasks matching HWiNFO, Firefox Background Update, Firefox Default Browser Agent, QuarkCloudDriveUpdaterTaskUser.
+- Lowered background tools are now also detected-bound to E-cores (hybrid topology via `GetLogicalProcessorInformationEx`, e.g. 0xFF00 on i7-13700K) and enabled with Windows EcoQoS (`SetProcessInformation(ProcessPowerThrottling)`); restore resets priority Normal, all-core affinity and disables EcoQoS. Non-hybrid CPUs fall back to Idle + EcoQoS only.
+- Cleaner CLI adds `--startup-clean-only`, `--startup-restore-only`, `--no-dialog`; cleaner zip adds `清理启动项.bat` and `恢复启动项.bat`; scanning reports CPU topology plus startup items/services/tasks.
+- Full shell section adds the startup checkbox and updates the lower checkbox label to mention E-core/EcoQoS; RestoreAll now restores startup items too.
+- Present pacer/plugin core unchanged (unity-v25-hotreload).
+
 ## v26-cleaner
 
 - Split background cleanup/power scheduling into a standalone tool `GenshinPaceCleaner.exe` with its own UI and CLI (`--scan-only`, `--cleanup-only`, `--restore-only`), packaged as `GenshinPaceCleaner-v1.zip`; full package also includes it.

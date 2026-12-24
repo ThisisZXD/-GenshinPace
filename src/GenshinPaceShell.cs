@@ -44,7 +44,7 @@ namespace GenshinPaceShell
             {
                 ShellOps ops = new ShellOps(baseDir, delegate(string s) { ShellLog.Write(s); });
                 if (lassoOnly) ops.CloseProcessLassoUI();
-                if (cleanupOnly) ops.CleanupAll(true, true, true, true);
+                if (cleanupOnly) ops.CleanupAll(true, true, true, true, true, true);
                 if (restoreOnly) ops.RestoreAll(true, true);
                 return;
             }
@@ -172,7 +172,7 @@ namespace GenshinPaceShell
         readonly string baseDir;
         readonly ShellOps ops;
         NumericUpDown numFps;
-        FrostCheck chkLog, chkDoUnlock, chkCleanBg, chkLasso, chkLower, chkPower;
+        FrostCheck chkLog, chkDoUnlock, chkCleanBg, chkLasso, chkLower, chkPower, chkStartup, chkTune;
         FrostButton btnSave, btnLaunch, btnExit, btnClean, btnRestore, btnMin, btnClose;
         Label lblFooter, lblPowerNote;
         TextBox txtLog;
@@ -338,12 +338,16 @@ namespace GenshinPaceShell
             Controls.Add(sec2);
             chkCleanBg = MakeCheck("启动前清理非必需后台应用", 18, 42, 350);
             sec2.Controls.Add(chkCleanBg);
-            chkLower = MakeCheck("后台常驻工具降为 Idle", 18, 72, 350);
+            chkLower = MakeCheck("后台常驻工具降为 Idle + 绑 E 核/EcoQoS", 18, 72, 390);
             sec2.Controls.Add(chkLower);
             chkPower = MakeCheck("电源：关闭核心停放 / EPP=0", 18, 102, 350);
             sec2.Controls.Add(chkPower);
             chkLasso = MakeCheck("暂退 Process Lasso 界面（保留后台规则）", 420, 42, 440);
             sec2.Controls.Add(chkLasso);
+            chkStartup = MakeCheck("禁用非必需开机启动项/服务/任务（可恢复）", 420, 72, 440);
+            sec2.Controls.Add(chkStartup);
+            chkTune = MakeCheck("Windows 游戏优化/更新活动时间/Defender 排除", 420, 102, 440);
+            sec2.Controls.Add(chkTune);
             btnClean = SmallButton("立即清理 / 应用", 18, 134, 160, 30);
             btnClean.HoverColor = Color.FromArgb(28, 72, 110);
             btnClean.Click += delegate { RunCleanupNow(); };
@@ -527,6 +531,8 @@ namespace GenshinPaceShell
             chkLower.Checked = true;
             chkPower.Checked = true;
             chkLasso.Checked = true;
+            chkStartup.Checked = true;
+            chkTune.Checked = true;
             UpdateFooter();
             numFps.ValueChanged += delegate { UpdateFooter(); };
             chkLog.CheckedChanged += delegate { UpdateFooter(); };
@@ -575,7 +581,7 @@ namespace GenshinPaceShell
         {
             try
             {
-                ops.CleanupAll(chkCleanBg.Checked, chkLasso.Checked, chkLower.Checked, chkPower.Checked);
+                ops.CleanupAll(chkCleanBg.Checked, chkLasso.Checked, chkLower.Checked, chkPower.Checked, chkStartup.Checked, chkTune.Checked);
             }
             catch (Exception ex) { UiLog("清理失败：" + ex.Message); }
         }
@@ -594,7 +600,7 @@ namespace GenshinPaceShell
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (r != DialogResult.Yes) { UiLog("已保存配置，未重启游戏。"); return; }
                 }
-                ops.CleanupAll(chkCleanBg.Checked, chkLasso.Checked, chkLower.Checked, chkPower.Checked);
+                ops.CleanupAll(chkCleanBg.Checked, chkLasso.Checked, chkLower.Checked, chkPower.Checked, chkStartup.Checked, chkTune.Checked);
                 if (ops.LaunchGame())
                 {
                     UiLog("壳将最小化并继续保管 Process Lasso/宏守护/电源设置；关闭壳会恢复。");

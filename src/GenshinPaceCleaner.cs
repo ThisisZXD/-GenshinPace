@@ -32,17 +32,29 @@ namespace GenshinPaceShell
             bool scanOnly = args.Any(a => string.Equals(a, "--scan-only", StringComparison.OrdinalIgnoreCase));
             bool cleanupOnly = args.Any(a => string.Equals(a, "--cleanup-only", StringComparison.OrdinalIgnoreCase));
             bool restoreOnly = args.Any(a => string.Equals(a, "--restore-only", StringComparison.OrdinalIgnoreCase));
-            if (scanOnly || cleanupOnly || restoreOnly)
+            bool startupCleanOnly = args.Any(a => string.Equals(a, "--startup-clean-only", StringComparison.OrdinalIgnoreCase));
+            bool startupRestoreOnly = args.Any(a => string.Equals(a, "--startup-restore-only", StringComparison.OrdinalIgnoreCase));
+            bool winTuneOnly = args.Any(a => string.Equals(a, "--win-tune-only", StringComparison.OrdinalIgnoreCase));
+            bool winRestoreOnly = args.Any(a => string.Equals(a, "--win-restore-only", StringComparison.OrdinalIgnoreCase));
+            bool noDialog = args.Any(a => string.Equals(a, "--no-dialog", StringComparison.OrdinalIgnoreCase));
+            if (scanOnly || cleanupOnly || restoreOnly || startupCleanOnly || startupRestoreOnly || winTuneOnly || winRestoreOnly)
             {
                 List<string> lines = new List<string>();
                 ShellOps ops = new ShellOps(baseDir, delegate(string s) { lines.Add(s); CleanerLog.Write(s); });
                 string title = "九重霜星 · 后台调度";
                 if (scanOnly) ops.ScanMatched();
-                if (cleanupOnly) ops.CleanupAll(true, true, true, true);
+                if (cleanupOnly) ops.CleanupAll(true, true, true, true, true, true);
                 if (restoreOnly) ops.RestoreAll(true, true);
-                string body = string.Join("\r\n", lines.Take(28).ToArray());
-                if (lines.Count > 28) body += "\r\n...（完整记录见 cleaner.log）";
-                MessageBox.Show(body, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (startupCleanOnly) ops.CleanStartup();
+                if (startupRestoreOnly) ops.RestoreStartup();
+                if (winTuneOnly) ops.ApplyWindowsTune();
+                if (winRestoreOnly) ops.RestoreWindowsTune();
+                if (!noDialog)
+                {
+                    string body = string.Join("\r\n", lines.Take(28).ToArray());
+                    if (lines.Count > 28) body += "\r\n...（完整记录见 cleaner.log）";
+                    MessageBox.Show(body, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
                 return;
             }
             Application.Run(new CleanerForm(baseDir));
@@ -85,7 +97,7 @@ namespace GenshinPaceShell
     {
         readonly string baseDir;
         ShellOps ops;
-        CheckBox chkKill, chkLower, chkLasso, chkPower;
+        CheckBox chkKill, chkLower, chkStartup, chkWinTune, chkLasso, chkPower;
         TextBox txtLog;
 
         public CleanerForm(string baseDir)
@@ -93,7 +105,7 @@ namespace GenshinPaceShell
             this.baseDir = baseDir;
             ops = new ShellOps(baseDir, delegate(string s) { UiLog(s); });
             Text = "九重霜星 · 后台清理与电源调度";
-            ClientSize = new Size(680, 520);
+            ClientSize = new Size(680, 620);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -117,45 +129,51 @@ namespace GenshinPaceShell
             Controls.Add(sub);
 
             chkKill = MakeCheck("清理非必需后台应用（浏览器 / QQ / 微信 / Steam / 网盘 / 录屏等）", 94);
-            chkLower = MakeCheck("后台常驻工具降为 Idle（AI 客户端 / node / WebView2 / GameViewer / NVIDIA Overlay / HWiNFO 等）", 124);
-            chkLasso = MakeCheck("暂退 Process Lasso 界面（保留后台 ProcessGovernor 规则）", 154);
-            chkPower = MakeCheck("电源：高性能方案 + 关闭核心停放 + EPP=0", 184);
+            chkLower = MakeCheck("后台常驻工具降为 Idle + 绑 E 核/EcoQoS（AI 客户端 / node / WebView2 / GameViewer / NVIDIA Overlay / HWiNFO 等）", 124);
+            chkStartup = MakeCheck("禁用非必需开机启动项/服务/任务（可恢复：GameViewer / MuMu / 更新器 / 浏览器自启 / HWiNFO 等）", 154);
+            chkWinTune = MakeCheck("Windows 系统优化（游戏模式 / 关录制捕获 / UWP后台 / 小组件 / 更新活动时间 / Defender+搜索）", 184);
+            chkLasso = MakeCheck("暂退 Process Lasso 界面（保留后台 ProcessGovernor 规则）", 214);
+            chkPower = MakeCheck("电源：高性能方案 + 关闭核心停放 + EPP=0", 244);
             chkKill.Checked = true;
             chkLower.Checked = true;
+            chkStartup.Checked = true;
+            chkWinTune.Checked = true;
             chkLasso.Checked = true;
             chkPower.Checked = true;
             Controls.Add(chkKill);
             Controls.Add(chkLower);
+            Controls.Add(chkStartup);
+            Controls.Add(chkWinTune);
             Controls.Add(chkLasso);
             Controls.Add(chkPower);
 
-            Button btnApply = MakeButton("立即清理 / 应用", 20, 224, 170, 34);
+            Button btnApply = MakeButton("立即清理 / 应用", 20, 290, 170, 34);
             btnApply.BackColor = Color.FromArgb(30, 114, 164);
             btnApply.Click += delegate { ApplyNow(); };
             Controls.Add(btnApply);
 
-            Button btnScan = MakeButton("扫描匹配后台", 200, 224, 150, 34);
+            Button btnScan = MakeButton("扫描匹配后台", 200, 290, 150, 34);
             btnScan.Click += delegate { ops.ScanMatched(); };
             Controls.Add(btnScan);
 
-            Button btnRestore = MakeButton("恢复设置", 360, 224, 130, 34);
+            Button btnRestore = MakeButton("恢复设置", 360, 290, 130, 34);
             btnRestore.Click += delegate { RestoreNow(); };
             Controls.Add(btnRestore);
 
-            Button btnClose = MakeButton("退出", 500, 224, 160, 34);
+            Button btnClose = MakeButton("退出", 500, 290, 160, 34);
             btnClose.Click += delegate { Close(); };
             Controls.Add(btnClose);
 
             Label note = new Label();
-            note.Text = "说明：应用后本窗口可直接关闭，设置保持生效；退出不会自动恢复。需要恢复请点「恢复设置」或运行「恢复设置.bat」。";
-            note.Location = new Point(20, 270);
+            note.Text = "说明：应用后可直接关闭，设置保持生效；退出不会自动恢复。需要恢复请点「恢复设置」或运行「恢复设置.bat」。启动项/服务/Windows 优化项会备份到 %LOCALAPPDATA%\\GenshinPace 下并在恢复时还原。";
+            note.Location = new Point(20, 334);
             note.Size = new Size(640, 30);
             note.ForeColor = Color.FromArgb(125, 164, 197);
             Controls.Add(note);
 
             txtLog = new TextBox();
-            txtLog.Location = new Point(20, 306);
-            txtLog.Size = new Size(640, 196);
+            txtLog.Location = new Point(20, 370);
+            txtLog.Size = new Size(640, 230);
             txtLog.Multiline = true;
             txtLog.ReadOnly = true;
             txtLog.ScrollBars = ScrollBars.Vertical;
@@ -165,7 +183,8 @@ namespace GenshinPaceShell
             Controls.Add(txtLog);
 
             UiLog("就绪：勾选需要应用的项目，然后点击「立即清理 / 应用」。");
-            UiLog("注意：后台软件会被结束或降为 Idle；如有未保存内容请先保存。");
+            UiLog("注意：后台软件会被结束或降为 Idle，非必需开机启动项/服务/任务会被禁用；如有未保存内容请先保存。");
+            UiLog("启动项/服务/计划任务会备份到 %LOCALAPPDATA%\\GenshinPace\\startup_backup，可用「恢复设置」还原。");
             UiLog("日志：" + Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GenshinPace", "cleaner.log"));
         }
 
@@ -205,7 +224,7 @@ namespace GenshinPaceShell
         {
             try
             {
-                ops.CleanupAll(chkKill.Checked, chkLasso.Checked, chkLower.Checked, chkPower.Checked);
+                ops.CleanupAll(chkKill.Checked, chkLasso.Checked, chkLower.Checked, chkPower.Checked, chkStartup.Checked, chkWinTune.Checked);
                 UiLog("已应用：设置保持生效；需要撤销请点「恢复设置」。");
             }
             catch (Exception ex) { UiLog("应用失败：" + ex.Message); }

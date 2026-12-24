@@ -17,7 +17,7 @@ MinHook 源码已内嵌于 `third_party/minhook`（BSD-2-Clause），不依赖�
 # 1) 下载并校验固定 Zig（约 50 MB）
 .\scripts\Get-Zig.ps1
 
-# 2) 构建 dist/ 并生成 release/GenshinPace-v26-cleaner-win64.zip
+# 2) 构建 dist/ 并生成 release/GenshinPace-v27-purify-win64.zip
 .\build.ps1 -ZigPath .\tools\zig\zig.exe -Package
 ```
 

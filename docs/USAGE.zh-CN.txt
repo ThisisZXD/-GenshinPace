@@ -1,4 +1,4 @@
-九重霜星 · 帧率锁定 v26-cleaner 使用说明
+九重霜星 · 帧率锁定 v28-purify 使用说明
 
 一、定位
 这是一个干净的帧率工具：只做两件事——
@@ -50,6 +50,7 @@
 - Fufu 插件版默认只做 Present 节拍，不会自动应用电源计划、清后台、Process Lasso 界面退避；
 - 在启动 FufuLauncher / 原神前运行 `GenshinPaceCleaner.exe`（或运行 `一键清理.bat`），勾选要应用的项目后点「立即清理 / 应用」；可先用「扫描匹配后台」预览；
 - 需要恢复时运行 `恢复设置.bat` 或在 Cleaner 窗口点「恢复设置」；`--scan-only` 只扫描不改动；
+- Cleaner 还支持禁用非必需开机启动项/服务/计划任务、后台降为 Idle 并绑定 E 核 + EcoQoS、Windows 游戏优化（游戏模式/关录制捕获/UWP后台/小组件/更新活动时间/Defender 排除/搜索索引服务），全部带备份可恢复；
 - 当前结束列表与降为 Idle 列表见 `Cleaner-README.txt`/`CLEANER_USAGE.zh-CN.txt`；`NVIDIA Overlay` 仅降权不结束，追求稳定建议在 NVIDIA App 关闭游戏内覆盖；
 - 清理后台会结束浏览器、QQ、微信、Steam 等程序，操作前请保存未保存内容。
 

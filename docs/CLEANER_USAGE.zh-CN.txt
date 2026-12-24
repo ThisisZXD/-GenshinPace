@@ -4,10 +4,12 @@
 - 从完整壳里拆出来的独立后台优化小工具，专门给 Fufu 插件版用户或不想开完整壳的人使用。
 - 它不做游戏注入、不做解帧、不做 Present 节拍，只做：
   1. 结束时清理非必需后台应用；
-  2. 后台常驻工具降为 Idle；
-  3. 暂退 Process Lasso 界面（保留 ProcessGovernor 后台规则）；
-  4. 切换高性能电源方案、关闭核心停放、EPP=0。
-- 全部为可选勾选，默认四项全开；应用后设置保持生效，直到你点击「恢复设置」或运行「恢复设置.bat」。
+  2. 后台常驻工具降为 Idle + 绑定 E 核 + EcoQoS；
+  3. 禁用非必需开机启动项/服务/计划任务（可恢复）；
+  4. Windows 系统优化：游戏模式开、关闭 Game Bar 录制/后台捕获、全局关闭 UWP 后台、关闭小组件/资讯、Windows 更新活动时间/关闭抢先更新、Defender 排除原神与日志目录、禁用 WSearch 搜索索引服务（可恢复）；
+  5. 暂退 Process Lasso 界面（保留 ProcessGovernor 后台规则）；
+  6. 切换高性能电源方案、关闭核心停放、EPP=0。
+- 全部为可选勾选，默认六项全开；应用后设置保持生效，直到你点击「恢复设置」或运行「恢复设置.bat」。
 
 二、怎么用
 1. 在启动 FufuLauncher / 原神之前运行 `GenshinPaceCleaner.exe`（管理员）。
@@ -19,14 +21,35 @@
    - 运行 `恢复设置.bat`（命令行 `GenshinPaceCleaner.exe --restore-only`）；
    - 电源会恢复到应用前的方案（备份在工具目录的 `电源备份.json`）。
 6. 命令行：
-   - `GenshinPaceCleaner.exe --scan-only`：只扫描匹配的后台，不改动任何东西；
-   - `GenshinPaceCleaner.exe --cleanup-only`：直接应用四项并退出；
-   - `GenshinPaceCleaner.exe --restore-only`：恢复软工具优先级、Process Lasso 界面和电源方案。
+   - `GenshinPaceCleaner.exe --scan-only`：只扫描匹配的后台、启动项/服务/任务和 CPU 拓扑，不改动任何东西；
+   - `GenshinPaceCleaner.exe --cleanup-only`：直接应用五项并退出；
+   - `GenshinPaceCleaner.exe --restore-only`：恢复软工具优先级/亲和性/EcoQoS、启动项/服务/任务、Process Lasso 界面和电源方案；
+   - `GenshinPaceCleaner.exe --startup-clean-only`：只禁用匹配的启动项/服务/任务；
+   - `GenshinPaceCleaner.exe --startup-restore-only`：只恢复启动项/服务/任务；
+   - `GenshinPaceCleaner.exe --win-tune-only`：只应用 Windows 系统优化（启动项/后台进程/电源不动）；
+   - `GenshinPaceCleaner.exe --win-restore-only`：只恢复 Windows 系统优化；
+   - 可加 `--no-dialog` 关闭完成弹窗（便于脚本调用）。
 
 三、当前清理/降权范围
 - 结束列表：msedge / chrome / firefox / brave / QQBrowser / qmbrowser / QQMusic / QQ / WeChat / Weixin / WeChatAppEx / DingTalk / Feishu / wallpaper64 / wallpaper32 / steam / steamwebhelper / EpicGamesLauncher / EpicWebHelper / Discord / Telegram / WPS / wpscloudsvr / Spotify / CloudMusic / BaiduNetdisk / Thunder / Quark / Notion / Slack / Teams / ms-teams / obs64 / MuMuRemoteBackend / MuMuNxService / PhoneExperienceHost。
-- 降为 Idle 列表：ChatGPT / codex-plus-plus / codex / codex-computer-use-swift / codex-windows-sandbox-service / node / msedgewebview2 / GameViewer / GameViewerServer / GameViewerHealthd / WindowsTerminal / NVIDIA Overlay / HWiNFO64 / crashpad_handler。
-- 不处理：系统服务、安全软件、FufuLauncher、原神、ProcessGovernor、FlClash 等网络代理、驱动与系统组件。
+- 降为 Idle + E 核 + EcoQoS 列表：ChatGPT / codex-plus-plus / codex / codex-computer-use-swift / codex-windows-sandbox-service / node / msedgewebview2 / GameViewer / GameViewerServer / GameViewerHealthd / WindowsTerminal / NVIDIA Overlay / HWiNFO64 / crashpad_handler。
+  在混合架构 CPU 上会自动识别 E 核（例如 i7-13700K 为 `0xFF00`）；绑定后这些后台只跑 E 核并启用 Windows Efficiency Mode；恢复时恢复 Normal、全核并关闭 EcoQoS。
+- 启动项清理（可恢复）：
+  - Run 项：GameViewer / MuMuPlayerService / QuarkCloudDriveUpdater* / QQMusic / DingTalk / Mozilla-Firefox* / MicrosoftEdgeAutoLaunch* / CodexPlusPlusWatcher / AweSun（HKLM）；
+  - 启动文件夹：CodexPlusPlusWatcher.lnk / No Reload Mod Manager.lnk；
+  - 服务：GameViewerService / MuMuRemoteService（记录原 Start 并停止，设为禁用）；
+  - 计划任务：HWiNFO / Firefox Background Update / Firefox Default Browser Agent / QuarkCloudDriveUpdaterTaskUser*；
+  - 备份保存到 `%LOCALAPPDATA%\GenshinPace\startup_backup\manifest.tsv`，快捷方式备份到其 `files` 子目录；恢复后自动清理备份。
+- 不处理：系统服务、安全软件、FufuLauncher、原神、ProcessGovernor、FlClash 等网络代理、驱动与系统组件；也不处理 Razer/X-Mouse 等输入外设软件。
+- Windows 系统优化（可恢复，备份在 `%LOCALAPPDATA%\GenshinPace\windows_tune\manifest.tsv`）：
+  - 游戏模式开、Game Bar 录制/后台捕获关（GameDVR_Enabled/AppCapture/HistoricalCapture/AudioCapture=0）；
+  - UWP 后台应用全局关（`GlobalUserDisabled=1` + 策略 `LetAppsRunInBackground=2`）；
+  - 小组件/资讯：尝试写入策略 `Dsh\AllowNewsAndInterests=0` 与任务栏 `TaskbarDa=0`（重启资源管理器/注销后生效）。Windows 11 的 UCPD 保护可能拒绝这两项；Cleaner 会记录失败（不会强行绕过），此时请在 设置 → 个性化 → 任务栏 手动关闭「小组件」，并在 设置 → 系统 → 通知 关闭资讯/推荐；
+  - Windows 更新：保留当前有效活动时间（无效时设为 14:00–08:00），`SmartActiveHoursState=0`，关闭抢先更新 `IsContinuousInnovationOptedIn=0`（HKCU+HKLM）；
+  - Defender 排除：自动定位原神目录 + `%LOCALAPPDATA%\GenshinPace`，已存在的路径不重复添加，新增项记录并在恢复时移除；
+  - 禁用并停止 Windows Search 索引服务（WSearch），恢复时还原原启动类型/运行状态（如依赖开始菜单文件搜索可手动恢复）；
+  - 所有注册表原值（含原本不存在）都会记录，恢复时精确还原或删除。
+  - Windows 更新无法通过注册表彻底禁止后台扫描；这里只保证活动时间内不自动重启/抢先更新，长时间游戏前仍建议在「设置 → Windows 更新」里点“暂停更新”。
 - NVIDIA Overlay 只降为 Idle、不结束；如果追求更稳的帧时间，建议在 NVIDIA App 里关闭游戏内覆盖/录屏。
 
 四、原理与注意
@@ -34,4 +57,6 @@
 - Process Lasso：仅在检测到后台 ProcessGovernor 时暂退界面，保留后台规则；不会结束 ProcessGovernor。
 - 降为 Idle 的程序会在你点「恢复设置」时恢复 Normal；若它们中途重启，可能恢复 Normal 或保持默认。
 - 清理后台会结束所列程序，未保存内容可能丢失，请自行确认。
+- 禁用开机启动项/服务/计划任务会改变下次开机行为，但不会卸载软件；应用前会备份，可在 Cleaner 点「恢复设置」或运行 `恢复启动项.bat` / `--startup-restore-only` 还原。
+- 旧版完整壳退出时会调用 RestoreAll，也会恢复启动项；如果你用完整壳清理，关闭壳会撤销启动项修改。需要长期保持请用独立 Cleaner 并关闭窗口（不自动恢复），或重启后不再打开壳。
 - 本工具为 MIT 开源项目 GenshinPace 的一部分；非官方工具，不保证对所有人的机器都有收益。
