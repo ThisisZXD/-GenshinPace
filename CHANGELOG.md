@@ -1,5 +1,15 @@
 # Changelog
 
+## v29-purify
+
+- Expanded startup cleanup from a full scan of this machine:
+  - Services: added `PBCCRCPassGuardXInputService`, `ToDesk_Service`, `Wallpaper Engine Service`, `PCManager Service Store` (optional remote/wallpaper/PC Manager/credit-plugin background services; restore supported);
+  - Scheduled tasks: added `\MSIAfterburner`, `\RTSS` (previously interfered with Present pacing), `\Process Lasso Management Console (GUI)` (keep ProcessGovernor/session agent), and `\人行征信安全控件安全输入程序` (queried/disabled by exact task name due non-ASCII CSV output);
+  - Soft Idle/E-core list: added `MSPCManagerService`, `MSPCManagerCore`, `GameManagerService3`;
+  - sc.exe calls now quote service names (supports names with spaces).
+- Cleaner standalone zip renamed `GenshinPaceCleaner-v3.zip`; CLI/UI unchanged.
+- Left intentionally untouched: Razer input services/app, X-Mouse Button Control, FlClash proxy service, ProcessGovernor/session agent, TRCC cooler control (`\TRCCAppStartup`), NVIDIA/Intel services.
+
 ## v28-purify
 
 - Added Windows system tune step to Cleaner and full shell (backup/restore via `%LOCALAPPDATA%\GenshinPace\windows_tune\manifest.tsv`):

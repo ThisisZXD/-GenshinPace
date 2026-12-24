@@ -192,7 +192,7 @@ if ($Package) {
         $clines += "$ch  $($_.Name)"
     }
     [System.IO.File]::WriteAllText($cleanerSum, ($clines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
-    $cleanerZip = Join-Path $releaseDir 'GenshinPaceCleaner-v2.zip'
+    $cleanerZip = Join-Path $releaseDir 'GenshinPaceCleaner-v3.zip'
     if (Test-Path -LiteralPath $cleanerZip) { Remove-Item -LiteralPath $cleanerZip -Force }
     Compress-Archive -Path (Join-Path $cleanerStage '*') -DestinationPath $cleanerZip -Force
     $cleanerHash = (Get-FileHash -LiteralPath $cleanerZip -Algorithm SHA256).Hash.ToLowerInvariant()

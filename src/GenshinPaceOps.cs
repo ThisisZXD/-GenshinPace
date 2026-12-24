@@ -109,8 +109,15 @@ namespace GenshinPaceShell
         static readonly string[] SoftNames = new string[] {
             "ChatGPT","codex-plus-plus","codex","codex-computer-use-swift","codex-windows-sandbox-service",
             "node","msedgewebview2","GameViewer","GameViewerServer","GameViewerHealthd",
-            "WindowsTerminal","NVIDIA Overlay","HWiNFO64","crashpad_handler"
+            "WindowsTerminal","NVIDIA Overlay","HWiNFO64","crashpad_handler",
+            "MSPCManagerService","MSPCManagerCore","GameManagerService3"
         };
+        static readonly string[] StartupServices = new string[] {
+            "GameViewerService","MuMuRemoteService","PBCCRCPassGuardXInputService",
+            "ToDesk_Service","Wallpaper Engine Service","PCManager Service Store"
+        };
+
+        static string ScQuoted(string svc) { return "\"" + svc + "\""; }
 
         public ShellOps(string baseDir, Action<string> log)
         {
@@ -484,7 +491,11 @@ namespace GenshinPaceShell
             return l.Contains("hwinfo")
                 || l.Contains("firefox background update")
                 || l.Contains("firefox default browser agent")
-                || l.Contains("quarkclouddriveupdatertaskuser");
+                || l.Contains("quarkclouddriveupdatertaskuser")
+                || l.Contains("msiafterburner")
+                || l.Contains("rtss")
+                || l.Contains("process lasso management console")
+                || l.Contains("征信");
         }
 
         List<string> ListStartupTasks()
@@ -548,6 +559,30 @@ namespace GenshinPaceShell
             catch { return ""; }
         }
 
+        int RunToolExitCode(string file, string args)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(file, args);
+                psi.UseShellExecute = false;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                psi.CreateNoWindow = true;
+                using (Process p = Process.Start(psi))
+                {
+                    p.StandardOutput.ReadToEnd();
+                    p.StandardError.ReadToEnd();
+                    if (!p.WaitForExit(8000))
+                    {
+                        try { p.Kill(); } catch { }
+                        return -1;
+                    }
+                    return p.ExitCode;
+                }
+            }
+            catch { return -1; }
+        }
+
         static string RunTagPath(string tag)
         {
             if (tag == "HKLM32") return "Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -599,7 +634,7 @@ namespace GenshinPaceShell
                 }
                 catch { }
             }
-            foreach (string svc in new string[] { "GameViewerService", "MuMuRemoteService" })
+            foreach (string svc in StartupServices)
             {
                 try
                 {
@@ -620,6 +655,12 @@ namespace GenshinPaceShell
             foreach (string task in ListStartupTasks())
             {
                 Say("将禁用计划任务：" + task);
+                found++;
+            }
+            string pbTask = "\\人行征信安全控件安全输入程序";
+            if (RunToolExitCode("schtasks.exe", "/Query /TN \"" + pbTask + "\"") == 0)
+            {
+                Say("将禁用计划任务：" + pbTask);
                 found++;
             }
             if (found == 0) Say("当前没有匹配的可禁用启动项/服务/任务。");
@@ -683,7 +724,7 @@ namespace GenshinPaceShell
                 }
                 catch { }
             }
-            foreach (string svc in new string[] { "GameViewerService", "MuMuRemoteService" })
+            foreach (string svc in StartupServices)
             {
                 try
                 {
@@ -694,10 +735,10 @@ namespace GenshinPaceShell
                         int st = v == null ? 3 : Convert.ToInt32(v);
                         if (st == 2 || st == 3)
                         {
-                            string wasRunning = RunTool("sc.exe", "query " + svc).IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0 ? "1" : "0";
+                            string wasRunning = RunTool("sc.exe", "query " + ScQuoted(svc)).IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0 ? "1" : "0";
                             ManifestAppendUnique("SVC\t" + Esc(svc) + "\t", "SVC\t" + Esc(svc) + "\t" + st.ToString() + "\t" + wasRunning);
                             sk.SetValue("Start", 4, RegistryValueKind.DWord);
-                            RunTool("sc.exe", "stop " + svc);
+                            RunTool("sc.exe", "stop " + ScQuoted(svc));
                             Say("已禁用自启服务：" + svc);
                         }
                     }
@@ -714,6 +755,17 @@ namespace GenshinPaceShell
                 }
                 catch (Exception ex) { Say("计划任务处理失败：" + task + "：" + ex.Message); }
             }
+            try
+            {
+                string pbTask = "\\人行征信安全控件安全输入程序";
+                if (RunToolExitCode("schtasks.exe", "/Query /TN \"" + pbTask + "\"") == 0)
+                {
+                    ManifestAppendUnique("TASK\t" + Esc(pbTask) + "\t", "TASK\t" + Esc(pbTask) + "\t1");
+                    RunTool("schtasks.exe", "/Change /TN \"" + pbTask + "\" /DISABLE");
+                    Say("已禁用计划任务：" + pbTask);
+                }
+            }
+            catch (Exception ex) { Say("计划任务处理失败：" + ex.Message); }
             Say("=== 启动项清理完成 ===");
         }
 
@@ -768,7 +820,7 @@ namespace GenshinPaceShell
                             {
                                 if (sk != null) sk.SetValue("Start", st, RegistryValueKind.DWord);
                             }
-                            if (p[3] == "1") RunTool("sc.exe", "start " + svc);
+                            if (p[3] == "1") RunTool("sc.exe", "start " + ScQuoted(svc));
                             Say("已恢复服务启动类型：" + svc);
                         }
                         else if (p[0] == "TASK" && p.Length >= 2)
@@ -856,11 +908,11 @@ namespace GenshinPaceShell
                         Say(label + "：服务已经是禁用状态。");
                         return true;
                     }
-                    string wasRunning = RunTool("sc.exe", "query " + svc).IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0 ? "1" : "0";
+                    string wasRunning = RunTool("sc.exe", "query " + ScQuoted(svc)).IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0 ? "1" : "0";
                     string keyPrefix = "SVC\t" + Esc(svc) + "\t";
                     ManifestAppendUniqueTo(winTuneManifest, keyPrefix, keyPrefix + st.ToString() + "\t" + wasRunning);
                     sk.SetValue("Start", 4, RegistryValueKind.DWord);
-                    RunTool("sc.exe", "stop " + svc);
+                    RunTool("sc.exe", "stop " + ScQuoted(svc));
                     Say(label + "。");
                     return true;
                 }
@@ -1093,7 +1145,7 @@ namespace GenshinPaceShell
                             {
                                 if (sk != null) sk.SetValue("Start", st, RegistryValueKind.DWord);
                             }
-                            if (p[3] == "1") RunTool("sc.exe", "start " + svc);
+                            if (p[3] == "1") RunTool("sc.exe", "start " + ScQuoted(svc));
                             Say("已恢复服务启动类型：" + svc);
                         }
                         else if (p[0] == "DEF" && p.Length >= 2)
