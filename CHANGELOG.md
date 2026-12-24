@@ -1,5 +1,10 @@
 # Changelog
 
+## v30-purify
+
+- Added `XMouseButtonControl` (HKLM Run) and `\TRCCAppStartup` (TRCC cooling/fan control task) to startup cleanup; `GenshinPaceCleaner-v4.zip`.
+- Remaining untouched by design: RazerAppEngine/Razer Game Manager Service 3 (mouse/peripherals), FlClashHelperService (proxy), ProcessGovernor + Session agent (Process Lasso core), NVIDIA/Intel services.
+
 ## v29-purify
 
 - Expanded startup cleanup from a full scan of this machine:

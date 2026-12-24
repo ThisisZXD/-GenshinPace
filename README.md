@@ -1,4 +1,4 @@
-# GenshinPace（九重霜星 · 帧率锁定）v29-purify
+# GenshinPace（九重霜星 · 帧率锁定）v30-purify
 
 一个干净的 Windows 用户态《原神》帧率解锁与精确节拍工具：
 
@@ -12,7 +12,7 @@
 > - 本项目不是玩法作弊工具，但**会注入游戏进程并修改帧率字段/Hook 图形 API**；这属于第三方进程修改，可能违反游戏用户协议或触发反作弊。**无法保证账号安全**，是否使用请自行评估；账号安全优先者建议只用外部/系统优化。
 > - 本项目不会隐藏模块、绕过反作弊、伪造签名或冒充其他软件。
 
-## v29-purify 特性
+## v30-purify 特性
 
 - **目标帧率**：30–1000 FPS，可自由输入；快捷预设 120 / 240 / 360 / 384 / 480 / 626。
 - **连续精确平均网格**：帧间隔在 `floor/ceil(1e6 / targetFps)` 微秒之间分数步进，没有 0.5 秒/1 秒窗口配额或硬上限。
@@ -24,6 +24,7 @@
   - Cleaner/壳新增「禁用非必需开机启动项/服务/任务（可恢复）」：匹配并备份禁用注册表 Run 项（GameViewer、MuMuPlayerService、QuarkCloudDriveUpdater、QQMusic、DingTalk、Mozilla-Firefox、MicrosoftEdgeAutoLaunch、CodexPlusPlusWatcher、HKLM AweSun）、启动文件夹快捷方式（CodexPlusPlusWatcher、No Reload Mod Manager）、自启服务（GameViewerService、MuMuRemoteService）与计划任务（HWiNFO、Firefox Background Update/Default Browser Agent、QuarkCloudDriveUpdaterTaskUser）；备份清单在 `%LOCALAPPDATA%\GenshinPace\startup_backup`，支持跨进程恢复；
   - 后台降权时自动检测混合架构 CPU 的 E 核，将 `SoftNames` 进程绑定到 E 核（本机 i7-13700K 为 `0xFF00`）并开启 Windows EcoQoS（Efficiency Mode）；恢复时恢复 Normal、全核并关闭 EcoQoS；未检测到独立 E 核时仅降 Idle + EcoQoS；
   - 命令行新增 `--startup-clean-only`、`--startup-restore-only`、`--no-dialog`；Cleaner 包新增 `清理启动项.bat`、`恢复启动项.bat`；扫描按钮显示 CPU E 核掩码和启动项/服务/任务预览。
+- **启动项清理补充（v30）**：新增禁用 HKLM Run `XMouseButtonControl` 与计划任务 `\TRCCAppStartup`（TRCC 散热控制）；Cleaner 独立包升级为 `GenshinPaceCleaner-v4.zip`。
 - **扩展后的启动项清理（v29）**：新增禁用服务 `PBCCRCPassGuardXInputService`、`ToDesk_Service`、`Wallpaper Engine Service`、`PCManager Service Store`；新增计划任务 `\MSIAfterburner`、`\RTSS`、`\Process Lasso Management Console (GUI)`、`\人行征信安全控件安全输入程序`；软降权列表新增 `MSPCManagerService`、`MSPCManagerCore`、`GameManagerService3`；Cleaner 独立包升级为 `GenshinPaceCleaner-v3.zip`。
 - **Windows 系统优化（v28，加入 Cleaner/壳，可恢复）**：游戏模式开、关闭 Game Bar 录制/后台捕获（GameDVR_Enabled/AppCapture/HistoricalCapture/AudioCapture=0）、全局关闭 UWP 后台应用（`GlobalUserDisabled=1` + `AppPrivacy\LetAppsRunInBackground=2`）、尝试关闭小组件/资讯（`Dsh\AllowNewsAndInterests=0` + `TaskbarDa=0`；Windows 11 的 UCPD 可能拒绝这两项，Cleaner 会记录失败并提示在 设置→个性化→任务栏 手动关闭）、Windows 更新保留现有活动时间或设为 14:00–08:00 并关闭智能活动时间/抢先更新、添加 Defender 排除（原神目录 + `%LOCALAPPDATA%\GenshinPace`，自动跳过已存在项）、禁用并停止 `WSearch` 搜索索引服务（可在 Cleaner 恢复）。原值/新加排除项备份在 `%LOCALAPPDATA%\GenshinPace\windows_tune\manifest.tsv`；CLI 新增 `--win-tune-only`、`--win-restore-only`，Cleaner 包提供 `Windows优化.bat` / `恢复Windows优化.bat`。
 - **独立后台清理/调度小工具（v26）**：`GenshinPaceCleaner.exe`（也可单独下载 `GenshinPaceCleaner-v2.zip`）。支持扫描匹配后台、结束非必需后台、把常驻工具降为 Idle、暂退 Process Lasso 界面、关闭核心停放/EPP=0 高性能电源；`--cleanup-only` / `--restore-only` / `--scan-only` 命令行模式；Fufu 插件版不会自动应用这些系统级优化，需要在启动 Fufu/原神前运行一次 Cleaner。v26 扩展了降权列表：`node`、`codex`、`codex-computer-use-swift`、`codex-windows-sandbox-service`、`GameViewerServer`、`GameViewerHealthd`、`NVIDIA Overlay`、`HWiNFO64`、`crashpad_handler`。恢复逻辑支持跨进程持久化（电源备份、lowered_tools.txt、lasso_closed.txt）。

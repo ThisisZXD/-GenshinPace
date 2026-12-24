@@ -472,7 +472,7 @@ namespace GenshinPaceShell
             string l = name.ToLowerInvariant();
             string[] kws = new string[] {
                 "gameviewer","mumuplayerservice","quarkclouddriveupdater","qqmusic","dingtalk",
-                "mozilla-firefox","microsoftedgeautolaunch","codexpluspluswatcher","awesun"
+                "mozilla-firefox","microsoftedgeautolaunch","codexpluspluswatcher","awesun","xmousebuttoncontrol"
             };
             foreach (string k in kws) if (l.StartsWith(k)) return true;
             return false;
@@ -495,6 +495,7 @@ namespace GenshinPaceShell
                 || l.Contains("msiafterburner")
                 || l.Contains("rtss")
                 || l.Contains("process lasso management console")
+                || l.Contains("trccappstartup")
                 || l.Contains("征信");
         }
 
