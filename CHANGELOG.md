@@ -1,5 +1,14 @@
 # Changelog
 
+## v26-cleaner
+
+- Split background cleanup/power scheduling into a standalone tool `GenshinPaceCleaner.exe` with its own UI and CLI (`--scan-only`, `--cleanup-only`, `--restore-only`), packaged as `GenshinPaceCleaner-v1.zip`; full package also includes it.
+- Extracted shared `ShellOps` implementation into `src/GenshinPaceOps.cs` used by both the full shell and Cleaner.
+- Expanded Idle-lowering list from the local background scan: added `node`, `codex`, `codex-computer-use-swift`, `codex-windows-sandbox-service`, `GameViewerServer`, `GameViewerHealthd`, `NVIDIA Overlay`, `HWiNFO64`, `crashpad_handler` (existing ChatGPT/codex-plus-plus/msedgewebview2/GameViewer/WindowsTerminal retained). Kill list unchanged (already includes QQ/firefox/msedge/etc.).
+- Added "扫描匹配后台" scan output listing matched processes/count/memory for both kill and lower lists.
+- Made restore persistent across processes: power backup file now restored by `--restore-only` and deleted after restore; lowered process names persisted to `lowered_tools.txt`; Process Lasso UI close marker persisted to `lasso_closed.txt`.
+- Cleaner takes no game-injection/pacing responsibility; Fufu plugin core remains v25-hotreload.
+
 ## v25-hotreload
 
 - Added automatic config hot reload: new `ConfigWatchThread` polls `config.ini` (or standalone txt files when `config.ini` is absent) every 500 ms, debounces writes, and applies changes without restarting the game.

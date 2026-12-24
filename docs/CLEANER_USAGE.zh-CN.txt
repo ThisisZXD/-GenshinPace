@@ -1,0 +1,37 @@
+九重霜星 · 后台清理与电源调度工具 v1 使用说明
+
+一、这是什么
+- 从完整壳里拆出来的独立后台优化小工具，专门给 Fufu 插件版用户或不想开完整壳的人使用。
+- 它不做游戏注入、不做解帧、不做 Present 节拍，只做：
+  1. 结束时清理非必需后台应用；
+  2. 后台常驻工具降为 Idle；
+  3. 暂退 Process Lasso 界面（保留 ProcessGovernor 后台规则）；
+  4. 切换高性能电源方案、关闭核心停放、EPP=0。
+- 全部为可选勾选，默认四项全开；应用后设置保持生效，直到你点击「恢复设置」或运行「恢复设置.bat」。
+
+二、怎么用
+1. 在启动 FufuLauncher / 原神之前运行 `GenshinPaceCleaner.exe`（管理员）。
+2. 确认要结束/降权的后台程序已保存内容（浏览器、QQ、微信等会被结束）。
+3. 点「立即清理 / 应用」；可先点「扫描匹配后台」查看当前会命中哪些进程及内存占用。
+4. 保持窗口或直接关闭均可；关闭不会自动恢复。
+5. 需要撤销时：
+   - 打开工具点「恢复设置」；或
+   - 运行 `恢复设置.bat`（命令行 `GenshinPaceCleaner.exe --restore-only`）；
+   - 电源会恢复到应用前的方案（备份在工具目录的 `电源备份.json`）。
+6. 命令行：
+   - `GenshinPaceCleaner.exe --scan-only`：只扫描匹配的后台，不改动任何东西；
+   - `GenshinPaceCleaner.exe --cleanup-only`：直接应用四项并退出；
+   - `GenshinPaceCleaner.exe --restore-only`：恢复软工具优先级、Process Lasso 界面和电源方案。
+
+三、当前清理/降权范围
+- 结束列表：msedge / chrome / firefox / brave / QQBrowser / qmbrowser / QQMusic / QQ / WeChat / Weixin / WeChatAppEx / DingTalk / Feishu / wallpaper64 / wallpaper32 / steam / steamwebhelper / EpicGamesLauncher / EpicWebHelper / Discord / Telegram / WPS / wpscloudsvr / Spotify / CloudMusic / BaiduNetdisk / Thunder / Quark / Notion / Slack / Teams / ms-teams / obs64 / MuMuRemoteBackend / MuMuNxService / PhoneExperienceHost。
+- 降为 Idle 列表：ChatGPT / codex-plus-plus / codex / codex-computer-use-swift / codex-windows-sandbox-service / node / msedgewebview2 / GameViewer / GameViewerServer / GameViewerHealthd / WindowsTerminal / NVIDIA Overlay / HWiNFO64 / crashpad_handler。
+- 不处理：系统服务、安全软件、FufuLauncher、原神、ProcessGovernor、FlClash 等网络代理、驱动与系统组件。
+- NVIDIA Overlay 只降为 Idle、不结束；如果追求更稳的帧时间，建议在 NVIDIA App 里关闭游戏内覆盖/录屏。
+
+四、原理与注意
+- 电源：切换到高性能方案，Core Parking 上限设 100、EPP（Energy Performance Preference）设 0；应用前会保存原方案 GUID。
+- Process Lasso：仅在检测到后台 ProcessGovernor 时暂退界面，保留后台规则；不会结束 ProcessGovernor。
+- 降为 Idle 的程序会在你点「恢复设置」时恢复 Normal；若它们中途重启，可能恢复 Normal 或保持默认。
+- 清理后台会结束所列程序，未保存内容可能丢失，请自行确认。
+- 本工具为 MIT 开源项目 GenshinPace 的一部分；非官方工具，不保证对所有人的机器都有收益。

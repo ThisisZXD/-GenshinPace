@@ -1,4 +1,4 @@
-九重霜星 · 帧率锁定 v25-hotreload 使用说明
+九重霜星 · 帧率锁定 v26-cleaner 使用说明
 
 一、定位
 这是一个干净的帧率工具：只做两件事——
@@ -45,7 +45,15 @@
 - 停用：关闭游戏与壳，删除本文件夹；如 Process Lasso 界面被暂退，手动启动即可。
 - 游戏分辨率/全屏异常：在游戏内设为全屏并选 2560×1440 或 3840×2160。
 
-六、FufuLauncher 插件版
+六、后台清理 / 电源调度独立工具（Fufu 插件版配合用）
+- 发布包内的 `GenshinPaceCleaner.exe` 也可单独下载 `GenshinPaceCleaner-v1.zip`；
+- Fufu 插件版默认只做 Present 节拍，不会自动应用电源计划、清后台、Process Lasso 界面退避；
+- 在启动 FufuLauncher / 原神前运行 `GenshinPaceCleaner.exe`（或运行 `一键清理.bat`），勾选要应用的项目后点「立即清理 / 应用」；可先用「扫描匹配后台」预览；
+- 需要恢复时运行 `恢复设置.bat` 或在 Cleaner 窗口点「恢复设置」；`--scan-only` 只扫描不改动；
+- 当前结束列表与降为 Idle 列表见 `Cleaner-README.txt`/`CLEANER_USAGE.zh-CN.txt`；`NVIDIA Overlay` 仅降权不结束，追求稳定建议在 NVIDIA App 关闭游戏内覆盖；
+- 清理后台会结束浏览器、QQ、微信、Steam 等程序，操作前请保存未保存内容。
+
+七、FufuLauncher 插件版
 - 发布包内 `FufuPlugin\GenshinPace\` 包含 `GenshinPace.dll` 与 `config.ini`，复制到 `<FufuLauncher>\Plugins\GenshinPace\` 后重启 FufuLauncher 即可识别为插件。
 - `config.ini` 支持：
   - `[Enabled] Value = 1/0`：是否启用 GenshinPace（游戏启动时 0 则 DLL 不初始化/不装 Hook；运行中改 0 则暂停节拍/解锁并绕过 Hook，再改 1 自动恢复）；
@@ -57,7 +65,7 @@
 - 有 `config.ini` 时优先于同目录 `target_fps.txt`/`log_frames.txt`；独立壳版不含 `config.ini`，继续用 txt 配置。
 - 注意：FufuLauncher 只是另一种 DLL 加载/配置载体，同样属于第三方注入；请自行评估风险，保持游戏目录反作弊文件完整。
 
-七、注意
+八、注意
 - v22-clean 仅依赖动态获取的 Present 地址与 il2cpp 特征码，不绑定特定游戏 RVA；但游戏更新仍可能改变字段特征或引入新保护，plugin.log 会给出提示。
 - 需要游戏内关闭垂直同步，否则帧率仍会被 VSync 限制。
 - 本项目为第三方进程注入工具，非 miHoYo 官方工具；可能违反游戏用户协议或触发反作弊，无法保证账号安全。请自行评估是否使用；不要用于违规用途。

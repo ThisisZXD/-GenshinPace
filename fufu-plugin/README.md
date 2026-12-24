@@ -39,6 +39,7 @@ FufuLauncher 通常会同时加载它自带的 `FuFuPlugin`（`FufuLauncher.Unlo
 - 存在同目录 `config.ini` 时，`[TargetFps]`、`[LogFrames]`、`[DoUnlock]`、`[Enabled]` 的 `Value` 优先生效（`target_src=config.ini`）；
 - 独立启动版（壳）目录没有 `config.ini`，仍使用 `target_fps.txt` / `do_unlock.txt` / `log_frames.txt`；
 - 日志在 `%LOCALAPPDATA%\GenshinPace\plugin.log`，首行 `BUILD=unity-v25-hotreload`，并显示 `do_unlock=0/1`、`hot_reload=1`。
+- **后台清理/电源调度不会由插件自动执行**：需要时在启动 Fufu 前运行完整包/独立包中的 `GenshinPaceCleaner.exe`（或使用 `--cleanup-only` / 一键清理.bat）；它不注入游戏，应用后保持生效，可用「恢复设置」撤销。详见 `docs/CLEANER_USAGE.zh-CN.txt`。
 
 ## 安全说明
 

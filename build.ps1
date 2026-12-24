@@ -112,7 +112,13 @@ if (-not $SkipShell) {
     $shellExe = Join-Path $OutDirFull $shellName
     Invoke-Tool $csc @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
         '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
-        "/out:$shellExe", (Join-Path $Root 'src\GenshinPaceShell.cs'))
+        "/out:$shellExe", (Join-Path $Root 'src\GenshinPaceOps.cs'), (Join-Path $Root 'src\GenshinPaceShell.cs'))
+
+    Write-Step 'Building GenshinPaceCleaner.exe (.NET Framework 4.8)'
+    $cleanerExe = Join-Path $OutDirFull 'GenshinPaceCleaner.exe'
+    Invoke-Tool $csc @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
+        '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
+        "/out:$cleanerExe", (Join-Path $Root 'src\GenshinPaceOps.cs'), (Join-Path $Root 'src\GenshinPaceCleaner.cs'))
 }
 
 if ($BuildTests) {
@@ -142,6 +148,8 @@ foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md')) {
 $usage = Join-Path $Root 'docs\USAGE.zh-CN.txt'
 $usageName = -join @([char]0x4F7F, [char]0x7528, [char]0x8BF4, [char]0x660E, [char]0x2E, [char]0x74, [char]0x78, [char]0x74)
 if (Test-Path -LiteralPath $usage) { Copy-Item -LiteralPath $usage -Destination (Join-Path $OutDirFull $usageName) -Force }
+$cleanerUsage = Join-Path $Root 'docs\CLEANER_USAGE.zh-CN.txt'
+if (Test-Path -LiteralPath $cleanerUsage) { Copy-Item -LiteralPath $cleanerUsage -Destination (Join-Path $OutDirFull 'Cleaner-README.txt') -Force }
 
 Write-Step 'Generating SHA256SUMS.txt'
 $sumPath = Join-Path $OutDirFull 'SHA256SUMS.txt'
@@ -163,6 +171,33 @@ if ($Package) {
     $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "Package: $zipPath"
     Write-Host "SHA-256: $zipHash"
+
+    Write-Step 'Packaging standalone cleaner zip'
+    $cleanerStage = Join-Path $BuildDir 'cleaner-package'
+    if (Test-Path -LiteralPath $cleanerStage) { Remove-Item -LiteralPath $cleanerStage -Recurse -Force }
+    New-Item -ItemType Directory -Path $cleanerStage -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $OutDirFull 'GenshinPaceCleaner.exe') -Destination $cleanerStage -Force
+    foreach ($bat in Get-ChildItem -LiteralPath (Join-Path $Root 'cleaner') -Filter '*.bat' -File) {
+        Copy-Item -LiteralPath $bat.FullName -Destination $cleanerStage -Force
+    }
+    if (Test-Path -LiteralPath $cleanerUsage) { Copy-Item -LiteralPath $cleanerUsage -Destination (Join-Path $cleanerStage 'Cleaner-README.txt') -Force }
+    foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
+        $srcDoc = Join-Path $Root $doc
+        if (Test-Path -LiteralPath $srcDoc) { Copy-Item -LiteralPath $srcDoc -Destination $cleanerStage -Force }
+    }
+    $cleanerSum = Join-Path $cleanerStage 'SHA256SUMS.txt'
+    $clines = @()
+    Get-ChildItem -LiteralPath $cleanerStage -File | Where-Object { $_.FullName -ne $cleanerSum } | Sort-Object Name | ForEach-Object {
+        $ch = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $clines += "$ch  $($_.Name)"
+    }
+    [System.IO.File]::WriteAllText($cleanerSum, ($clines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    $cleanerZip = Join-Path $releaseDir 'GenshinPaceCleaner-v1.zip'
+    if (Test-Path -LiteralPath $cleanerZip) { Remove-Item -LiteralPath $cleanerZip -Force }
+    Compress-Archive -Path (Join-Path $cleanerStage '*') -DestinationPath $cleanerZip -Force
+    $cleanerHash = (Get-FileHash -LiteralPath $cleanerZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host "Cleaner package: $cleanerZip"
+    Write-Host "Cleaner SHA-256: $cleanerHash"
 }
 
 Write-Step 'Build complete'
