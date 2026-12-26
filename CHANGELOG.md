@@ -1,5 +1,10 @@
 # Changelog
 
+## v31-purify
+
+- Fixed UU远程/GameViewer manual launch: removed `GameViewerService` from Cleaner's startup service disable list; service stays Automatic/running while GameViewer app auto-start remains optional. This machine restored GameViewerService to Auto + Running.
+- Cleaner standalone zip renamed `GenshinPaceCleaner-v5.zip`.
+
 ## v30-purify
 
 - Added `XMouseButtonControl` (HKLM Run) and `\TRCCAppStartup` (TRCC cooling/fan control task) to startup cleanup; `GenshinPaceCleaner-v4.zip`.

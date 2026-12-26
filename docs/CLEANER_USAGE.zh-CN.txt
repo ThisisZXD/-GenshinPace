@@ -37,7 +37,7 @@
 - 启动项清理（可恢复）：
   - Run 项：GameViewer / MuMuPlayerService / QuarkCloudDriveUpdater* / QQMusic / DingTalk / Mozilla-Firefox* / MicrosoftEdgeAutoLaunch* / CodexPlusPlusWatcher / AweSun（HKLM）/ XMouseButtonControl（HKLM）；
   - 启动文件夹：CodexPlusPlusWatcher.lnk / No Reload Mod Manager.lnk；
-  - 服务：GameViewerService / MuMuRemoteService / PBCCRCPassGuardXInputService / ToDesk_Service / Wallpaper Engine Service / PCManager Service Store（记录原 Start 并停止，设为禁用）；
+  - 服务：MuMuRemoteService / PBCCRCPassGuardXInputService / ToDesk_Service / Wallpaper Engine Service / PCManager Service Store（记录原 Start 并停止，设为禁用）；网易UU远程的 `GameViewerService` 保持自动启动，不在此列，保证手动打开 UU 远程可用（仅禁用 GameViewer 应用自启）；
   - 计划任务：HWiNFO / MSIAfterburner / RTSS / Process Lasso Management Console (GUI) / TRCCAppStartup / Firefox Background Update / Firefox Default Browser Agent / QuarkCloudDriveUpdaterTaskUser* / 人行征信安全控件安全输入程序；
   - 备份保存到 `%LOCALAPPDATA%\GenshinPace\startup_backup\manifest.tsv`，快捷方式备份到其 `files` 子目录；恢复后自动清理备份。
 - 不处理：系统服务、安全软件、FufuLauncher、原神、ProcessGovernor 与 Session agent、FlClash 等网络代理、驱动与系统组件；也不处理 RazerAppEngine / Razer Game Manager Service 3 等 Razer 外设软件。

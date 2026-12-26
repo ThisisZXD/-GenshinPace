@@ -113,7 +113,7 @@ namespace GenshinPaceShell
             "MSPCManagerService","MSPCManagerCore","GameManagerService3"
         };
         static readonly string[] StartupServices = new string[] {
-            "GameViewerService","MuMuRemoteService","PBCCRCPassGuardXInputService",
+            "MuMuRemoteService","PBCCRCPassGuardXInputService",
             "ToDesk_Service","Wallpaper Engine Service","PCManager Service Store"
         };
 
