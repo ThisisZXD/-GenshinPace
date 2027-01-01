@@ -1,5 +1,15 @@
 # Changelog
 
+## v33-topo
+
+- Plugin `pace.cpp` now queries real CPU topology (`GetLogicalProcessorInformationEx(RelationProcessorCore)`) instead of hardcoded masks:
+  - hybrid CPUs select primary threads of performance cores; current i7-13700K remains game 0xFF / present 0xBE / logger 0x40;
+  - homogeneous SMT CPUs (e.g. AMD 9850X3D 8C/16T) select one primary thread per physical core, isolate Present from CPU0 and logger core, leave SMT siblings outside the game process mask; fixes old 0xFF limiting 8C/16T to 4 physical cores when Windows pairs SMT siblings adjacently.
+  - Startup log prints `CPU topology cores=... hybrid=... game_mask=... present_mask=... logger_mask=... p_mask=... e_mask=...`.
+- Cleaner topology fallback: on homogeneous SMT CPUs without E-cores, lowered background tools bind to SMT sibling threads + EcoQoS; hybrid behavior unchanged.
+- Cleaner adds optional GameViewer/UU remote disable switch (default off): `DisableGameViewerRemote()` stops/ disables `GameViewerService`, ends GameViewer processes, finds GameViewer virtual display PnP device(s) and calls `Disable-PnpDevice`; records service/PNP actions in startup manifest; restore re-enables PNP devices/service. UI checkbox + CLI `--disable-gameviewer` + `停用UU远程.bat`.
+- Cleaner standalone zip renamed `GenshinPaceCleaner-v7.zip`; plugin build tag `unity-v33-topo`; Fufu README/usage updated.
+
 ## v32-purify
 
 - Added optional extra Defender exclusions via `extra_exclude_paths.txt` next to Cleaner (one path per line, `#` comments; supports `%ENV%` expansion); applied by Windows tune, logged, recorded in `windows_tune` restore manifest; nonexistent paths skipped.

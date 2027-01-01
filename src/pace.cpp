@@ -93,6 +93,104 @@ static int64_t QpcUs() {
     return (c.QuadPart / g_freq) * 1000000LL + (c.QuadPart % g_freq) * 1000000LL / g_freq;
 }
 
+struct CpuTopo {
+    uint64_t gameMask;
+    uint64_t presentMask;
+    uint64_t loggerMask;
+    uint64_t pMask;
+    uint64_t eMask;
+    uint64_t siblingMask;
+    int cores;
+    bool hybrid;
+};
+
+static CpuTopo BuildCpuTopo() {
+    CpuTopo t = {};
+    DWORD logical = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    uint64_t allMask = (logical >= 64) ? ~0ULL : ((1ULL << logical) - 1ULL);
+    if (allMask == 0) allMask = 1;
+    t.gameMask = allMask;
+    t.presentMask = allMask;
+    t.loggerMask = allMask;
+    t.cores = (int)logical;
+    t.hybrid = false;
+
+    DWORD len = 0;
+    GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &len); // RelationProcessorCore
+    if (len == 0) return t;
+    BYTE* buf = (BYTE*)malloc(len);
+    if (!buf) return t;
+    if (!GetLogicalProcessorInformationEx(RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)buf, &len)) { free(buf); return t; }
+
+    uint64_t coreMasks[128] = {};
+    BYTE coreClass[128] = {};
+    int n = 0;
+    uint64_t classMask[256] = {};
+    bool classSeen[256] = {};
+    DWORD off = 0;
+    while (off + 8 <= len) {
+        DWORD rel = *(DWORD*)(buf + off);
+        DWORD sz = *(DWORD*)(buf + off + 4);
+        if (sz < 8 || off + sz > len) break;
+        if (rel == 0 && sz >= 48 && n < 128) {
+            BYTE eff = buf[off + 9];
+            uint64_t mask = (uint64_t)(*(uintptr_t*)(buf + off + 32));
+            if (mask) {
+                coreMasks[n] = mask;
+                coreClass[n] = eff;
+                n++;
+                classMask[eff] |= mask;
+                classSeen[eff] = true;
+            }
+        }
+        off += sz;
+    }
+    free(buf);
+    if (n == 0) return t;
+
+    int maxClass = -1;
+    for (int i = 0; i < 256; i++) if (classSeen[i] && classMask[i]) maxClass = i;
+    if (maxClass < 0) return t;
+    int lowerClasses = 0;
+    for (int i = 0; i < 256; i++) if (classSeen[i] && classMask[i] && i != maxClass) lowerClasses++;
+    t.hybrid = lowerClasses > 0;
+
+    uint64_t selectedPrimary = 0;
+    uint64_t pAll = 0, eAll = 0, allCoreBits = 0;
+    for (int i = 0; i < n; i++) {
+        uint64_t mask = coreMasks[i];
+        allCoreBits |= mask;
+        uint64_t prim = mask & (~mask + 1ULL); // lowest logical CPU of this physical core
+        if (t.hybrid) {
+            if (coreClass[i] == maxClass) { selectedPrimary |= prim; pAll |= mask; }
+            else eAll |= mask;
+        } else {
+            selectedPrimary |= prim;
+        }
+    }
+    if (selectedPrimary == 0) return t;
+    t.pMask = pAll;
+    t.eMask = eAll;
+    t.siblingMask = allCoreBits & ~selectedPrimary;
+    t.gameMask = selectedPrimary;
+
+    uint64_t bits[64];
+    int nb = 0;
+    for (int i = 0; i < 64; i++) if ((selectedPrimary >> i) & 1ULL) { if (nb < 64) bits[nb++] = 1ULL << i; }
+    t.cores = nb;
+    uint64_t logger = (nb >= 2) ? bits[nb - 2] : selectedPrimary;
+    uint64_t present = selectedPrimary & ~bits[0] & ~logger;
+    if (present == 0) present = selectedPrimary;
+    t.loggerMask = logger;
+    t.presentMask = present;
+    return t;
+}
+
+static const CpuTopo& CpuTopology() {
+    static CpuTopo t = BuildCpuTopo();
+    return t;
+}
+
 static void PushRecord(int64_t nowUs, uint32_t intervalUs, uint32_t waitUs, uint32_t cpu) {
     uint32_t h = g_recHead.load(std::memory_order_relaxed);
     uint32_t t = g_recTail.load(std::memory_order_acquire);
@@ -320,13 +418,14 @@ static void EnsurePresentThreadPriority() {
     // Confine the whole game process to the 8 P-cores so render/worker threads cannot
     // spill onto E-cores under load; then keep the Present thread on P1-5,7 (avoid CPU0
     // interrupts and P6, which the logger uses at below-normal priority).
+    const CpuTopo& topo = CpuTopology();
     SetLastError(0);
-    BOOL procMaskOk = SetProcessAffinityMask(GetCurrentProcess(), (DWORD_PTR)0xFF);
-    Log("Process affinity 0xFF ok=%d err=%lu", (int)procMaskOk, (unsigned long)GetLastError());
-    DWORD_PTR oldMask = SetThreadAffinityMask(th, (DWORD_PTR)0xBE);
+    BOOL procMaskOk = SetProcessAffinityMask(GetCurrentProcess(), (DWORD_PTR)topo.gameMask);
+    Log("Process affinity 0x%llx ok=%d err=%lu", (unsigned long long)topo.gameMask, (int)procMaskOk, (unsigned long)GetLastError());
+    DWORD_PTR oldMask = SetThreadAffinityMask(th, (DWORD_PTR)topo.presentMask);
     DWORD maskErr = GetLastError();
-    Log("Present thread priority HIGHEST ok=%d affinity=0xBE old=0x%llx err=%lu",
-        (int)ok, (unsigned long long)oldMask, (unsigned long)maskErr);
+    Log("Present thread priority HIGHEST ok=%d affinity=0x%llx old=0x%llx err=%lu",
+        (int)ok, (unsigned long long)topo.presentMask, (unsigned long long)oldMask, (unsigned long)maskErr);
     SetLastError(0);
     BOOL prioOk = SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     Log("Process priority HIGH ok=%d err=%lu", (int)prioOk, (unsigned long)GetLastError());
@@ -547,7 +646,7 @@ static DWORD WINAPI LoggerThread(LPVOID) {
     // Always alive so LogFrames can be toggled live via config hot reload.
     // The game process is confined to P-cores (0xFF); keep logging off the Present lane
     // on P6 at below-normal priority.
-    SetThreadAffinityMask(GetCurrentThread(), (DWORD_PTR)0x40);
+    SetThreadAffinityMask(GetCurrentThread(), (DWORD_PTR)CpuTopology().loggerMask);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     wchar_t dirPath[MAX_PATH];
     const wchar_t* base = _wgetenv(L"LOCALAPPDATA");
@@ -751,11 +850,17 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         } else {
             g_logFrames.store(ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f, std::memory_order_relaxed);
         }
-        Log("GenshinPace BUILD=unity-v25-hotreload pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
+        Log("GenshinPace BUILD=unity-v33-topo pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
             (unsigned long)GetCurrentProcessId(), (long long)g_freq, g_targetFps,
             (long long)g_periodUs, g_framesPerPeriod, (long long)g_nominalUs, (long long)g_catchupUs,
             g_gameFrameTarget.load(std::memory_order_relaxed), (int)g_doUnlock.load(std::memory_order_relaxed),
             (int)g_logFrames.load(std::memory_order_relaxed), targetSrc, logSrc, selfPath);
+        {
+            const CpuTopo& topo = CpuTopology();
+            Log("CPU topology cores=%d hybrid=%d game_mask=0x%llx present_mask=0x%llx logger_mask=0x%llx p_mask=0x%llx e_mask=0x%llx",
+                topo.cores, (int)topo.hybrid, (unsigned long long)topo.gameMask, (unsigned long long)topo.presentMask,
+                (unsigned long long)topo.loggerMask, (unsigned long long)topo.pMask, (unsigned long long)topo.eMask);
+        }
         if (!g_logFrames.load(std::memory_order_relaxed)) Log("FRAME LOG off (no frames.csv / stats.csv writes)");
         CreateThread(nullptr, 0, LoggerThread, nullptr, 0, nullptr);
         CreateThread(nullptr, 0, ConfigWatchThread, nullptr, 0, nullptr);

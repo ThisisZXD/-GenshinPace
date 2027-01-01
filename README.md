@@ -1,4 +1,4 @@
-# GenshinPace（九重霜星 · 帧率锁定）v32-purify
+# GenshinPace（九重霜星 · 帧率锁定）v33-topo
 
 一个干净的 Windows 用户态《原神》帧率解锁与精确节拍工具：
 
@@ -12,7 +12,7 @@
 > - 本项目不是玩法作弊工具，但**会注入游戏进程并修改帧率字段/Hook 图形 API**；这属于第三方进程修改，可能违反游戏用户协议或触发反作弊。**无法保证账号安全**，是否使用请自行评估；账号安全优先者建议只用外部/系统优化。
 > - 本项目不会隐藏模块、绕过反作弊、伪造签名或冒充其他软件。
 
-## v32-purify 特性
+## v33-topo 特性
 
 - **目标帧率**：30–1000 FPS，可自由输入；快捷预设 120 / 240 / 360 / 384 / 480 / 626。
 - **连续精确平均网格**：帧间隔在 `floor/ceil(1e6 / targetFps)` 微秒之间分数步进，没有 0.5 秒/1 秒窗口配额或硬上限。
@@ -24,6 +24,11 @@
   - Cleaner/壳新增「禁用非必需开机启动项/服务/任务（可恢复）」：匹配并备份禁用注册表 Run 项（GameViewer、MuMuPlayerService、QuarkCloudDriveUpdater、QQMusic、DingTalk、Mozilla-Firefox、MicrosoftEdgeAutoLaunch、CodexPlusPlusWatcher、HKLM AweSun）、启动文件夹快捷方式（CodexPlusPlusWatcher、No Reload Mod Manager）、自启服务（GameViewerService、MuMuRemoteService）与计划任务（HWiNFO、Firefox Background Update/Default Browser Agent、QuarkCloudDriveUpdaterTaskUser）；备份清单在 `%LOCALAPPDATA%\GenshinPace\startup_backup`，支持跨进程恢复；
   - 后台降权时自动检测混合架构 CPU 的 E 核，将 `SoftNames` 进程绑定到 E 核（本机 i7-13700K 为 `0xFF00`）并开启 Windows EcoQoS（Efficiency Mode）；恢复时恢复 Normal、全核并关闭 EcoQoS；未检测到独立 E 核时仅降 Idle + EcoQoS；
   - 命令行新增 `--startup-clean-only`、`--startup-restore-only`、`--no-dialog`；Cleaner 包新增 `清理启动项.bat`、`恢复启动项.bat`；扫描按钮显示 CPU E 核掩码和启动项/服务/任务预览。
+- **拓扑感知锁核（v33）**：插件不再写死 `0xFF/0xBE/0x40`，而是用 `GetLogicalProcessorInformationEx(RelationProcessorCore)` 读取真实物理核/SMT/混合架构拓扑：
+  - Intel 13700K（8P+8E、SMT off）保持 `game=0xFF, present=0xBE, logger=0x40`；
+  - AMD 9850X3D（8C/16T、全大核、SMT on）自动选择每物理核一个主线程（约 `0x5555`）、Present 线程用其余 6 个主核、logger 独占另一个主核，**不再把游戏限制在 4 个物理核**；日志新增 `CPU topology cores=... hybrid=... game_mask=... present_mask=... logger_mask=...`；
+  - Cleaner 降权进程在无 E 核的 SMT CPU 上自动退化为绑定 SMT 兄弟线程 + EcoQoS；混合架构仍绑定 E 核；
+  - Cleaner 新增可选开关「停用 UU远程/GameViewer 服务 + 虚拟显示」（默认关；UI 勾选或 `--disable-gameviewer` / `停用UU远程.bat`），会停止服务与进程并尝试通过 PnP 禁用 GameViewer 虚拟显示设备，恢复设置/恢复启动项时重新启用；独立包升级为 `GenshinPaceCleaner-v7.zip`。
 - **额外 Defender 排除清单（v32）**：Cleaner 同目录 `extra_exclude_paths.txt` 可填写额外目录/文件（宏目录、证据/采样输出目录、PresentMon、Python/PowerShell 等），应用 Windows 优化时一并加入 Defender 排除并记录到恢复清单；软降权列表新增 `RazerAppEngine`、`SogouCloud`、`OneDrive`；独立包升级为 `GenshinPaceCleaner-v6.zip`。
 - **修复 UU 远程（v31）**：`GameViewerService` 不再被 Cleaner 禁用，保持自动启动；仅禁用 GameViewer 应用自启，手动打开 UU 远程可正常使用；Cleaner 独立包升级为 `GenshinPaceCleaner-v5.zip`。
 - **启动项清理补充（v30）**：新增禁用 HKLM Run `XMouseButtonControl` 与计划任务 `\TRCCAppStartup`（TRCC 散热控制）；Cleaner 独立包升级为 `GenshinPaceCleaner-v4.zip`。

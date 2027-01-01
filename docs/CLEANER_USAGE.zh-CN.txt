@@ -28,12 +28,14 @@
    - `GenshinPaceCleaner.exe --startup-restore-only`：只恢复启动项/服务/任务；
    - `GenshinPaceCleaner.exe --win-tune-only`：只应用 Windows 系统优化（启动项/后台进程/电源不动）；
    - `GenshinPaceCleaner.exe --win-restore-only`：只恢复 Windows 系统优化；
+   - `GenshinPaceCleaner.exe --disable-gameviewer`：只停用 UU远程/GameViewer 服务与虚拟显示设备（可配合 `--cleanup-only`，恢复用 `--startup-restore-only`/`--restore-only`）；
    - 可加 `--no-dialog` 关闭完成弹窗（便于脚本调用）。
 
 三、当前清理/降权范围
 - 结束列表：msedge / chrome / firefox / brave / QQBrowser / qmbrowser / QQMusic / QQ / WeChat / Weixin / WeChatAppEx / DingTalk / Feishu / wallpaper64 / wallpaper32 / steam / steamwebhelper / EpicGamesLauncher / EpicWebHelper / Discord / Telegram / WPS / wpscloudsvr / Spotify / CloudMusic / BaiduNetdisk / Thunder / Quark / Notion / Slack / Teams / ms-teams / obs64 / MuMuRemoteBackend / MuMuNxService / PhoneExperienceHost。
 - 降为 Idle + E 核 + EcoQoS 列表：ChatGPT / codex-plus-plus / codex / codex-computer-use-swift / codex-windows-sandbox-service / node / msedgewebview2 / GameViewer / GameViewerServer / GameViewerHealthd / WindowsTerminal / NVIDIA Overlay / HWiNFO64 / crashpad_handler / MSPCManagerService / MSPCManagerCore / GameManagerService3 / RazerAppEngine / SogouCloud / OneDrive。
-  在混合架构 CPU 上会自动识别 E 核（例如 i7-13700K 为 `0xFF00`）；绑定后这些后台只跑 E 核并启用 Windows Efficiency Mode；恢复时恢复 Normal、全核并关闭 EcoQoS。
+  在混合架构 CPU 上会自动识别 E 核（例如 i7-13700K 为 `0xFF00`）；绑定后这些后台只跑 E 核并启用 Windows Efficiency Mode；在没有独立 E 核的 SMT CPU（如 AMD 9850X3D 8C/16T）上会自动退化为绑定 SMT 兄弟线程掩码 + EcoQoS（日志会说明）；恢复时恢复 Normal、全核并关闭 EcoQoS。
+- 可选停用 UU远程/GameViewer（默认不勾选）：UI 勾选「停用 UU远程/GameViewer 服务 + 虚拟显示」或运行 `停用UU远程.bat` / `--disable-gameviewer`；会记录并禁用 `GameViewerService`、结束 GameViewer/Server/Healthd 进程、查找 `GameViewer` 相关 PnP 显示设备并尝试 `Disable-PnpDevice`（例如 `ROOT\DISPLAY\0001`）。**会断开当前 UU 远程连接，仅在不用远程/本地调试时使用；** 恢复设置或恢复启动项会重新启用虚拟显示设备并恢复服务启动。
 - 启动项清理（可恢复）：
   - Run 项：GameViewer / MuMuPlayerService / QuarkCloudDriveUpdater* / QQMusic / DingTalk / Mozilla-Firefox* / MicrosoftEdgeAutoLaunch* / CodexPlusPlusWatcher / AweSun（HKLM）/ XMouseButtonControl（HKLM）；
   - 启动文件夹：CodexPlusPlusWatcher.lnk / No Reload Mod Manager.lnk；

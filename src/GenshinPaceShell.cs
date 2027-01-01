@@ -338,7 +338,7 @@ namespace GenshinPaceShell
             Controls.Add(sec2);
             chkCleanBg = MakeCheck("启动前清理非必需后台应用", 18, 42, 350);
             sec2.Controls.Add(chkCleanBg);
-            chkLower = MakeCheck("后台常驻工具降为 Idle + 绑 E 核/EcoQoS", 18, 72, 390);
+            chkLower = MakeCheck("后台常驻工具降为 Idle + 绑 E核/SMT + EcoQoS", 18, 72, 390);
             sec2.Controls.Add(chkLower);
             chkPower = MakeCheck("电源：关闭核心停放 / EPP=0", 18, 102, 350);
             sec2.Controls.Add(chkPower);

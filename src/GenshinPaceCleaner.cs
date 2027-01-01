@@ -36,8 +36,9 @@ namespace GenshinPaceShell
             bool startupRestoreOnly = args.Any(a => string.Equals(a, "--startup-restore-only", StringComparison.OrdinalIgnoreCase));
             bool winTuneOnly = args.Any(a => string.Equals(a, "--win-tune-only", StringComparison.OrdinalIgnoreCase));
             bool winRestoreOnly = args.Any(a => string.Equals(a, "--win-restore-only", StringComparison.OrdinalIgnoreCase));
+            bool disableGameViewer = args.Any(a => string.Equals(a, "--disable-gameviewer", StringComparison.OrdinalIgnoreCase));
             bool noDialog = args.Any(a => string.Equals(a, "--no-dialog", StringComparison.OrdinalIgnoreCase));
-            if (scanOnly || cleanupOnly || restoreOnly || startupCleanOnly || startupRestoreOnly || winTuneOnly || winRestoreOnly)
+            if (scanOnly || cleanupOnly || restoreOnly || startupCleanOnly || startupRestoreOnly || winTuneOnly || winRestoreOnly || disableGameViewer)
             {
                 List<string> lines = new List<string>();
                 ShellOps ops = new ShellOps(baseDir, delegate(string s) { lines.Add(s); CleanerLog.Write(s); });
@@ -49,6 +50,7 @@ namespace GenshinPaceShell
                 if (startupRestoreOnly) ops.RestoreStartup();
                 if (winTuneOnly) ops.ApplyWindowsTune();
                 if (winRestoreOnly) ops.RestoreWindowsTune();
+                if (disableGameViewer) ops.DisableGameViewerRemote();
                 if (!noDialog)
                 {
                     string body = string.Join("\r\n", lines.Take(28).ToArray());
@@ -97,7 +99,7 @@ namespace GenshinPaceShell
     {
         readonly string baseDir;
         ShellOps ops;
-        CheckBox chkKill, chkLower, chkStartup, chkWinTune, chkLasso, chkPower;
+        CheckBox chkKill, chkLower, chkStartup, chkWinTune, chkGameViewer, chkLasso, chkPower;
         TextBox txtLog;
 
         public CleanerForm(string baseDir)
@@ -105,7 +107,7 @@ namespace GenshinPaceShell
             this.baseDir = baseDir;
             ops = new ShellOps(baseDir, delegate(string s) { UiLog(s); });
             Text = "九重霜星 · 后台清理与电源调度";
-            ClientSize = new Size(680, 620);
+            ClientSize = new Size(680, 660);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -129,50 +131,53 @@ namespace GenshinPaceShell
             Controls.Add(sub);
 
             chkKill = MakeCheck("清理非必需后台应用（浏览器 / QQ / 微信 / Steam / 网盘 / 录屏等）", 94);
-            chkLower = MakeCheck("后台常驻工具降为 Idle + 绑 E 核/EcoQoS（AI 客户端 / node / WebView2 / GameViewer / NVIDIA Overlay / HWiNFO 等）", 124);
+            chkLower = MakeCheck("后台常驻工具降为 Idle + 绑 E核/SMT兄弟 + EcoQoS（AI 工具 / node / WebView2 / GameViewer / NVIDIA Overlay 等）", 124);
             chkStartup = MakeCheck("禁用非必需开机启动项/服务/任务（可恢复：GameViewer / MuMu / 更新器 / 浏览器自启 / HWiNFO 等）", 154);
             chkWinTune = MakeCheck("Windows 系统优化（游戏模式 / 关录制捕获 / UWP后台 / 小组件 / 更新活动时间 / Defender+搜索）", 184);
-            chkLasso = MakeCheck("暂退 Process Lasso 界面（保留后台 ProcessGovernor 规则）", 214);
-            chkPower = MakeCheck("电源：高性能方案 + 关闭核心停放 + EPP=0", 244);
+            chkGameViewer = MakeCheck("停用 UU远程/GameViewer 服务 + 虚拟显示（调试用；仅不用远程时勾选，可恢复）", 214);
+            chkLasso = MakeCheck("暂退 Process Lasso 界面（保留后台 ProcessGovernor 规则）", 244);
+            chkPower = MakeCheck("电源：高性能方案 + 关闭核心停放 + EPP=0", 274);
             chkKill.Checked = true;
             chkLower.Checked = true;
             chkStartup.Checked = true;
             chkWinTune.Checked = true;
+            chkGameViewer.Checked = false;
             chkLasso.Checked = true;
             chkPower.Checked = true;
             Controls.Add(chkKill);
             Controls.Add(chkLower);
             Controls.Add(chkStartup);
             Controls.Add(chkWinTune);
+            Controls.Add(chkGameViewer);
             Controls.Add(chkLasso);
             Controls.Add(chkPower);
 
-            Button btnApply = MakeButton("立即清理 / 应用", 20, 290, 170, 34);
+            Button btnApply = MakeButton("立即清理 / 应用", 20, 320, 170, 34);
             btnApply.BackColor = Color.FromArgb(30, 114, 164);
             btnApply.Click += delegate { ApplyNow(); };
             Controls.Add(btnApply);
 
-            Button btnScan = MakeButton("扫描匹配后台", 200, 290, 150, 34);
+            Button btnScan = MakeButton("扫描匹配后台", 200, 320, 150, 34);
             btnScan.Click += delegate { ops.ScanMatched(); };
             Controls.Add(btnScan);
 
-            Button btnRestore = MakeButton("恢复设置", 360, 290, 130, 34);
+            Button btnRestore = MakeButton("恢复设置", 360, 320, 130, 34);
             btnRestore.Click += delegate { RestoreNow(); };
             Controls.Add(btnRestore);
 
-            Button btnClose = MakeButton("退出", 500, 290, 160, 34);
+            Button btnClose = MakeButton("退出", 500, 320, 160, 34);
             btnClose.Click += delegate { Close(); };
             Controls.Add(btnClose);
 
             Label note = new Label();
-            note.Text = "说明：应用后可直接关闭，设置保持生效；退出不会自动恢复。需要恢复请点「恢复设置」或运行「恢复设置.bat」。启动项/服务/Windows 优化项会备份到 %LOCALAPPDATA%\\GenshinPace 下并在恢复时还原。";
-            note.Location = new Point(20, 334);
+            note.Text = "说明：应用后可直接关闭，设置保持生效；退出不会自动恢复。需要恢复请点「恢复设置」或运行「恢复设置.bat」。启动项/服务/Windows 优化项会备份到 %LOCALAPPDATA%\\GenshinPace 下并在恢复时还原。勾选停用 UU远程会断开远程并在恢复前不可用。";
+            note.Location = new Point(20, 364);
             note.Size = new Size(640, 30);
             note.ForeColor = Color.FromArgb(125, 164, 197);
             Controls.Add(note);
 
             txtLog = new TextBox();
-            txtLog.Location = new Point(20, 370);
+            txtLog.Location = new Point(20, 400);
             txtLog.Size = new Size(640, 230);
             txtLog.Multiline = true;
             txtLog.ReadOnly = true;
@@ -225,6 +230,7 @@ namespace GenshinPaceShell
             try
             {
                 ops.CleanupAll(chkKill.Checked, chkLasso.Checked, chkLower.Checked, chkPower.Checked, chkStartup.Checked, chkWinTune.Checked);
+                if (chkGameViewer.Checked) ops.DisableGameViewerRemote();
                 UiLog("已应用：设置保持生效；需要撤销请点「恢复设置」。");
             }
             catch (Exception ex) { UiLog("应用失败：" + ex.Message); }

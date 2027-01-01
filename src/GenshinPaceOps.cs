@@ -48,8 +48,9 @@ namespace GenshinPaceShell
             return (1UL << n) - 1UL;
         }
 
-        static ulong TopoECoreMask()
+        static ulong TopoLowerMask(out bool smtFallback)
         {
+            smtFallback = false;
             uint len = 0;
             GetLogicalProcessorInformationEx(0, IntPtr.Zero, ref len);
             if (len == 0) return 0;
@@ -59,6 +60,7 @@ namespace GenshinPaceShell
                 if (!GetLogicalProcessorInformationEx(0, buf, ref len)) return 0;
                 ulong[] byClass = new ulong[256];
                 bool[] seen = new bool[256];
+                ulong coreAll = 0, corePrimary = 0;
                 int off = 0;
                 while (off + 8 <= (int)len)
                 {
@@ -69,17 +71,30 @@ namespace GenshinPaceShell
                     {
                         byte eff = Marshal.ReadByte(buf, off + 9);
                         ulong mask = (ulong)Marshal.ReadIntPtr(buf, off + 32).ToInt64();
-                        byClass[eff] |= mask;
-                        seen[eff] = true;
+                        if (mask != 0)
+                        {
+                            byClass[eff] |= mask;
+                            seen[eff] = true;
+                            coreAll |= mask;
+                            corePrimary |= (mask & (~mask + 1UL));
+                        }
                     }
                     off += sz;
                 }
                 int maxClass = -1;
                 for (int i = 0; i < 256; i++) if (seen[i] && byClass[i] != 0) maxClass = i;
                 if (maxClass < 0) return 0;
-                ulong e = 0;
-                for (int i = 0; i < maxClass; i++) if (seen[i]) e |= byClass[i];
-                return e;
+                int lower = 0;
+                for (int i = 0; i < maxClass; i++) if (seen[i] && byClass[i] != 0) lower++;
+                if (lower > 0)
+                {
+                    ulong e = 0;
+                    for (int i = 0; i < maxClass; i++) if (seen[i]) e |= byClass[i];
+                    return e;
+                }
+                ulong secondary = coreAll & ~corePrimary;
+                if (secondary != 0) { smtFallback = true; return secondary; }
+                return 0;
             }
             catch { return 0; }
             finally { Marshal.FreeHGlobal(buf); }
@@ -211,7 +226,8 @@ namespace GenshinPaceShell
 
         public void LowerSoftTools()
         {
-            ulong eMask = TopoECoreMask();
+            bool smtFallback = false;
+            ulong eMask = TopoLowerMask(out smtFallback);
             ulong allMask = TopoAllMask();
             List<string> done = new List<string>();
             List<string> bound = new List<string>();
@@ -268,9 +284,9 @@ namespace GenshinPaceShell
             if (lowered.Count > 0) SaveLowered();
             Say(done.Count == 0 ? "后台常驻工具：无需调整（或无权调整）。" : "后台降为 Idle：" + string.Join(", ", done.ToArray()));
             if (eMask != 0)
-                Say("后台绑定 E 核：0x" + eMask.ToString("X") + "（" + (bound.Count == 0 ? "未成功" : string.Join(", ", bound.ToArray())) + "）");
+                Say((smtFallback ? "后台绑定 SMT 兄弟线程：0x" : "后台绑定 E 核：0x") + eMask.ToString("X") + "（" + (bound.Count == 0 ? "未成功" : string.Join(", ", bound.ToArray())) + "）");
             else
-                Say("后台绑核：未检测到独立 E 核（非混合架构或已禁用），跳过 E 核绑定。");
+                Say("后台绑核：未检测到独立 E 核或 SMT 兄弟线程，仅 Idle + EcoQoS。");
             if (eco.Count > 0) Say("后台 EcoQoS 已开启：" + string.Join(", ", eco.ToArray()));
         }
 
@@ -771,6 +787,92 @@ namespace GenshinPaceShell
             Say("=== 启动项清理完成 ===");
         }
 
+        List<string> QueryGameViewerDisplayIds()
+        {
+            List<string> res = new List<string>();
+            try
+            {
+                string ps = "-NoProfile -ExecutionPolicy Bypass -Command \"Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { ($_.FriendlyName -like '*GameViewer*') -or ($_.Name -like '*GameViewer*') } | ForEach-Object { $_.InstanceId }\"";
+                string output = RunTool("powershell.exe", ps);
+                foreach (string raw in output.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string line = raw.Trim();
+                    if (line.Length > 4 && line.IndexOf('\\') > 0 && line.IndexOf(' ') < 0 && !res.Contains(line)) res.Add(line);
+                }
+            }
+            catch { }
+            return res;
+        }
+
+        public void ScanGameViewerRemote()
+        {
+            try
+            {
+                string q = RunTool("sc.exe", "query " + ScQuoted("GameViewerService"));
+                bool running = q.IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0;
+                Say("UU远程/GameViewer 服务 GameViewerService：" + (running ? "Running" : "Stopped/未运行"));
+            }
+            catch { }
+            List<string> ids = QueryGameViewerDisplayIds();
+            Say("GameViewer 虚拟显示设备：" + ids.Count + (ids.Count > 0 ? "（" + string.Join(", ", ids.ToArray()) + "）" : ""));
+        }
+
+        public void DisableGameViewerRemote()
+        {
+            Say("=== 停用 UU远程/GameViewer 开始 ===");
+            try
+            {
+                string svc = "GameViewerService";
+                using (RegistryKey sk = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\" + svc, true))
+                {
+                    if (sk == null) Say("未找到服务：" + svc);
+                    else
+                    {
+                        object v = sk.GetValue("Start");
+                        int st = v == null ? 3 : Convert.ToInt32(v);
+                        if (st == 4) Say("服务已经是禁用状态：" + svc);
+                        else
+                        {
+                            string wasRunning = RunTool("sc.exe", "query " + ScQuoted(svc)).IndexOf("RUNNING", StringComparison.OrdinalIgnoreCase) >= 0 ? "1" : "0";
+                            string keyPrefix = "SVC\t" + Esc(svc) + "\t";
+                            ManifestAppendUnique(keyPrefix, keyPrefix + st.ToString() + "\t" + wasRunning);
+                            sk.SetValue("Start", 4, RegistryValueKind.DWord);
+                            RunTool("sc.exe", "stop " + ScQuoted(svc));
+                            Say("已禁用并停止服务：" + svc);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) { Say("GameViewer 服务处理失败：" + ex.Message); }
+            foreach (string pn in new string[] { "GameViewer", "GameViewerServer", "GameViewerHealthd", "GameViewerService" })
+            {
+                try
+                {
+                    foreach (Process p in Process.GetProcessesByName(pn))
+                    {
+                        try { if (!p.HasExited) { p.Kill(); Say("已结束进程：" + pn); } } catch { }
+                        finally { p.Dispose(); }
+                    }
+                }
+                catch { }
+            }
+            List<string> ids = QueryGameViewerDisplayIds();
+            if (ids.Count == 0) Say("未检测到 GameViewer 虚拟显示设备。");
+            foreach (string id in ids)
+            {
+                try
+                {
+                    string safe = id.Replace("'", "''");
+                    string keyPrefix = "PNP\t" + Esc(id) + "\t";
+                    ManifestAppendUnique(keyPrefix, keyPrefix);
+                    RunTool("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"Disable-PnpDevice -InstanceId '" + safe + "' -Confirm:$false -ErrorAction SilentlyContinue\"");
+                    Say("已尝试禁用虚拟显示设备：" + id);
+                }
+                catch (Exception ex) { Say("虚拟显示设备禁用失败：" + id + "：" + ex.Message); }
+            }
+            Say("=== 停用完成（恢复设置/恢复启动项会重新启用服务与设备）===");
+        }
+
         public void RestoreStartup()
         {
             try
@@ -830,6 +932,13 @@ namespace GenshinPaceShell
                             string tn = Unesc(p[1]);
                             RunTool("schtasks.exe", "/Change /TN \"" + tn + "\" /ENABLE");
                             Say("已恢复计划任务：" + tn);
+                        }
+                        else if (p[0] == "PNP" && p.Length >= 2)
+                        {
+                            string id = Unesc(p[1]);
+                            string safe = id.Replace("'", "''");
+                            RunTool("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -Command \"Enable-PnpDevice -InstanceId '" + safe + "' -Confirm:$false -ErrorAction SilentlyContinue\"");
+                            Say("已重新启用虚拟显示设备：" + id);
                         }
                     }
                     catch (Exception ex) { Say("启动项恢复条目失败：" + ex.Message); }
@@ -1231,14 +1340,20 @@ namespace GenshinPaceShell
                 catch { }
             }
             if (listed == 0) Say("当前没有匹配的清理/降权目标。");
-            ulong em = TopoECoreMask();
-            if (em != 0) Say("CPU 拓扑：E 核掩码 0x" + em.ToString("X") + "，后台降权后会绑定到 E 核 + EcoQoS。");
-            else Say("CPU 拓扑：未检测到独立 E 核（或不可用），仅做 Idle + EcoQoS。");
+            bool smtFb = false;
+            ulong em = TopoLowerMask(out smtFb);
+            if (em != 0)
+            {
+                if (smtFb) Say("CPU 拓扑：同构 SMT（无独立 E 核），后台降权后绑定到 SMT 兄弟线程掩码 0x" + em.ToString("X") + " + EcoQoS。");
+                else Say("CPU 拓扑：E 核掩码 0x" + em.ToString("X") + "，后台降权后会绑定到 E 核 + EcoQoS。");
+            }
+            else Say("CPU 拓扑：未检测到独立 E 核或 SMT 兄弟线程，仅做 Idle + EcoQoS。");
             Say("=== 后台扫描结束 ===");
             ScanStartup();
             Say("=== Windows 系统优化预览 ===");
             Say("将应用：游戏模式开 / 关 Game Bar 录制捕获 / 关 UWP 后台 / 关小组件资讯 / 更新活动时间与关闭抢先更新 / Defender 排除游戏与 GenshinPace 目录 / 禁用 WSearch 搜索索引服务。");
             Say("Defender 排除项需管理员权限查看；应用时会自动跳过已存在的路径。");
+            ScanGameViewerRemote();
         }
 
         public void CleanupAll(bool killBackground, bool closeLasso, bool lowerSoft, bool applyPower, bool cleanStartup, bool winTune)
