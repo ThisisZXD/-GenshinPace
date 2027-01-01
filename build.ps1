@@ -150,6 +150,7 @@ $usageName = -join @([char]0x4F7F, [char]0x7528, [char]0x8BF4, [char]0x660E, [ch
 if (Test-Path -LiteralPath $usage) { Copy-Item -LiteralPath $usage -Destination (Join-Path $OutDirFull $usageName) -Force }
 $cleanerUsage = Join-Path $Root 'docs\CLEANER_USAGE.zh-CN.txt'
 if (Test-Path -LiteralPath $cleanerUsage) { Copy-Item -LiteralPath $cleanerUsage -Destination (Join-Path $OutDirFull 'Cleaner-README.txt') -Force }
+if (Test-Path -LiteralPath (Join-Path $Root 'cleaner\\extra_exclude_paths.txt')) { Copy-Item -LiteralPath (Join-Path $Root 'cleaner\\extra_exclude_paths.txt') -Destination (Join-Path $OutDirFull 'extra_exclude_paths.txt') -Force }
 
 Write-Step 'Generating SHA256SUMS.txt'
 $sumPath = Join-Path $OutDirFull 'SHA256SUMS.txt'
@@ -181,6 +182,7 @@ if ($Package) {
         Copy-Item -LiteralPath $bat.FullName -Destination $cleanerStage -Force
     }
     if (Test-Path -LiteralPath $cleanerUsage) { Copy-Item -LiteralPath $cleanerUsage -Destination (Join-Path $cleanerStage 'Cleaner-README.txt') -Force }
+    if (Test-Path -LiteralPath (Join-Path $Root 'cleaner\\extra_exclude_paths.txt')) { Copy-Item -LiteralPath (Join-Path $Root 'cleaner\\extra_exclude_paths.txt') -Destination (Join-Path $cleanerStage 'extra_exclude_paths.txt') -Force }
     foreach ($doc in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
         $srcDoc = Join-Path $Root $doc
         if (Test-Path -LiteralPath $srcDoc) { Copy-Item -LiteralPath $srcDoc -Destination $cleanerStage -Force }
@@ -192,7 +194,7 @@ if ($Package) {
         $clines += "$ch  $($_.Name)"
     }
     [System.IO.File]::WriteAllText($cleanerSum, ($clines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
-    $cleanerZip = Join-Path $releaseDir 'GenshinPaceCleaner-v5.zip'
+    $cleanerZip = Join-Path $releaseDir 'GenshinPaceCleaner-v6.zip'
     if (Test-Path -LiteralPath $cleanerZip) { Remove-Item -LiteralPath $cleanerZip -Force }
     Compress-Archive -Path (Join-Path $cleanerStage '*') -DestinationPath $cleanerZip -Force
     $cleanerHash = (Get-FileHash -LiteralPath $cleanerZip -Algorithm SHA256).Hash.ToLowerInvariant()

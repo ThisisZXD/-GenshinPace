@@ -1,5 +1,11 @@
 # Changelog
 
+## v32-purify
+
+- Added optional extra Defender exclusions via `extra_exclude_paths.txt` next to Cleaner (one path per line, `#` comments; supports `%ENV%` expansion); applied by Windows tune, logged, recorded in `windows_tune` restore manifest; nonexistent paths skipped.
+- Soft Idle/E-core list adds `RazerAppEngine`, `SogouCloud`, `OneDrive`.
+- Cleaner standalone zip renamed `GenshinPaceCleaner-v6.zip`; full package includes template `extra_exclude_paths.txt`.
+
 ## v31-purify
 
 - Fixed UU远程/GameViewer manual launch: removed `GameViewerService` from Cleaner's startup service disable list; service stays Automatic/running while GameViewer app auto-start remains optional. This machine restored GameViewerService to Auto + Running.

@@ -1,0 +1,9 @@
+# 可选：额外加入 Windows Defender 排除的目录或文件（每行一个）
+# Cleaner 应用 Windows 优化时会读取本文件，添加不存在的路径会被跳过；
+# 新增的排除项会记录在 windows_tune 备份清单中，点“恢复设置”会自动移除。
+# 针对宏/采集工具的卡顿排查，可把下面这些目录填进来（示例，按朋友本机实际路径修改）：
+# D:\path\to\macro
+# D:\path\to\evidence_output
+# D:\path\to\PresentMon
+# C:\path\to\python
+# 注意：每行以 # 开头的是注释；不要填整个磁盘根目录。

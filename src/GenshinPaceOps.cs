@@ -110,7 +110,8 @@ namespace GenshinPaceShell
             "ChatGPT","codex-plus-plus","codex","codex-computer-use-swift","codex-windows-sandbox-service",
             "node","msedgewebview2","GameViewer","GameViewerServer","GameViewerHealthd",
             "WindowsTerminal","NVIDIA Overlay","HWiNFO64","crashpad_handler",
-            "MSPCManagerService","MSPCManagerCore","GameManagerService3"
+            "MSPCManagerService","MSPCManagerCore","GameManagerService3",
+            "RazerAppEngine","SogouCloud","OneDrive"
         };
         static readonly string[] StartupServices = new string[] {
             "MuMuRemoteService","PBCCRCPassGuardXInputService",
@@ -1063,6 +1064,27 @@ namespace GenshinPaceShell
             return null;
         }
 
+        List<string> LoadExtraExcludePaths()
+        {
+            List<string> res = new List<string>();
+            try
+            {
+                string p = Path.Combine(baseDir, "extra_exclude_paths.txt");
+                if (!File.Exists(p)) return res;
+                foreach (string raw in File.ReadAllLines(p, Encoding.UTF8))
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0 || line.StartsWith("#")) continue;
+                    if (line.Length >= 2 && line[0] == '"' && line[line.Length - 1] == '"') line = line.Substring(1, line.Length - 2);
+                    line = Environment.ExpandEnvironmentVariables(line.Trim());
+                    if (line.Length == 0 || line == "/" || line == "\\") continue;
+                    if (!res.Contains(line)) res.Add(line);
+                }
+            }
+            catch { }
+            return res;
+        }
+
         public void ApplyWindowsTune()
         {
             Say("=== Windows 系统优化开始 ===");
@@ -1105,6 +1127,15 @@ namespace GenshinPaceShell
             if (!string.IsNullOrEmpty(gameDir)) TuneAddDefenderExclusion(gameDir);
             else Say("未能定位原神目录，跳过游戏目录 Defender 排除。");
             TuneAddDefenderExclusion(logDir);
+            foreach (string extra in LoadExtraExcludePaths())
+            {
+                if (!Directory.Exists(extra) && !File.Exists(extra))
+                {
+                    Say("额外 Defender 排除路径不存在，跳过：" + extra);
+                    continue;
+                }
+                TuneAddDefenderExclusion(extra);
+            }
             Say("=== Windows 系统优化完成 ===");
         }
 

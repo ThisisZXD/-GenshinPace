@@ -1,4 +1,4 @@
-# GenshinPace（九重霜星 · 帧率锁定）v31-purify
+# GenshinPace（九重霜星 · 帧率锁定）v32-purify
 
 一个干净的 Windows 用户态《原神》帧率解锁与精确节拍工具：
 
@@ -12,7 +12,7 @@
 > - 本项目不是玩法作弊工具，但**会注入游戏进程并修改帧率字段/Hook 图形 API**；这属于第三方进程修改，可能违反游戏用户协议或触发反作弊。**无法保证账号安全**，是否使用请自行评估；账号安全优先者建议只用外部/系统优化。
 > - 本项目不会隐藏模块、绕过反作弊、伪造签名或冒充其他软件。
 
-## v31-purify 特性
+## v32-purify 特性
 
 - **目标帧率**：30–1000 FPS，可自由输入；快捷预设 120 / 240 / 360 / 384 / 480 / 626。
 - **连续精确平均网格**：帧间隔在 `floor/ceil(1e6 / targetFps)` 微秒之间分数步进，没有 0.5 秒/1 秒窗口配额或硬上限。
@@ -24,6 +24,7 @@
   - Cleaner/壳新增「禁用非必需开机启动项/服务/任务（可恢复）」：匹配并备份禁用注册表 Run 项（GameViewer、MuMuPlayerService、QuarkCloudDriveUpdater、QQMusic、DingTalk、Mozilla-Firefox、MicrosoftEdgeAutoLaunch、CodexPlusPlusWatcher、HKLM AweSun）、启动文件夹快捷方式（CodexPlusPlusWatcher、No Reload Mod Manager）、自启服务（GameViewerService、MuMuRemoteService）与计划任务（HWiNFO、Firefox Background Update/Default Browser Agent、QuarkCloudDriveUpdaterTaskUser）；备份清单在 `%LOCALAPPDATA%\GenshinPace\startup_backup`，支持跨进程恢复；
   - 后台降权时自动检测混合架构 CPU 的 E 核，将 `SoftNames` 进程绑定到 E 核（本机 i7-13700K 为 `0xFF00`）并开启 Windows EcoQoS（Efficiency Mode）；恢复时恢复 Normal、全核并关闭 EcoQoS；未检测到独立 E 核时仅降 Idle + EcoQoS；
   - 命令行新增 `--startup-clean-only`、`--startup-restore-only`、`--no-dialog`；Cleaner 包新增 `清理启动项.bat`、`恢复启动项.bat`；扫描按钮显示 CPU E 核掩码和启动项/服务/任务预览。
+- **额外 Defender 排除清单（v32）**：Cleaner 同目录 `extra_exclude_paths.txt` 可填写额外目录/文件（宏目录、证据/采样输出目录、PresentMon、Python/PowerShell 等），应用 Windows 优化时一并加入 Defender 排除并记录到恢复清单；软降权列表新增 `RazerAppEngine`、`SogouCloud`、`OneDrive`；独立包升级为 `GenshinPaceCleaner-v6.zip`。
 - **修复 UU 远程（v31）**：`GameViewerService` 不再被 Cleaner 禁用，保持自动启动；仅禁用 GameViewer 应用自启，手动打开 UU 远程可正常使用；Cleaner 独立包升级为 `GenshinPaceCleaner-v5.zip`。
 - **启动项清理补充（v30）**：新增禁用 HKLM Run `XMouseButtonControl` 与计划任务 `\TRCCAppStartup`（TRCC 散热控制）；Cleaner 独立包升级为 `GenshinPaceCleaner-v4.zip`。
 - **扩展后的启动项清理（v29）**：新增禁用服务 `PBCCRCPassGuardXInputService`、`ToDesk_Service`、`Wallpaper Engine Service`、`PCManager Service Store`；新增计划任务 `\MSIAfterburner`、`\RTSS`、`\Process Lasso Management Console (GUI)`、`\人行征信安全控件安全输入程序`；软降权列表新增 `MSPCManagerService`、`MSPCManagerCore`、`GameManagerService3`；Cleaner 独立包升级为 `GenshinPaceCleaner-v3.zip`。

@@ -32,7 +32,7 @@
 
 三、当前清理/降权范围
 - 结束列表：msedge / chrome / firefox / brave / QQBrowser / qmbrowser / QQMusic / QQ / WeChat / Weixin / WeChatAppEx / DingTalk / Feishu / wallpaper64 / wallpaper32 / steam / steamwebhelper / EpicGamesLauncher / EpicWebHelper / Discord / Telegram / WPS / wpscloudsvr / Spotify / CloudMusic / BaiduNetdisk / Thunder / Quark / Notion / Slack / Teams / ms-teams / obs64 / MuMuRemoteBackend / MuMuNxService / PhoneExperienceHost。
-- 降为 Idle + E 核 + EcoQoS 列表：ChatGPT / codex-plus-plus / codex / codex-computer-use-swift / codex-windows-sandbox-service / node / msedgewebview2 / GameViewer / GameViewerServer / GameViewerHealthd / WindowsTerminal / NVIDIA Overlay / HWiNFO64 / crashpad_handler / MSPCManagerService / MSPCManagerCore / GameManagerService3。
+- 降为 Idle + E 核 + EcoQoS 列表：ChatGPT / codex-plus-plus / codex / codex-computer-use-swift / codex-windows-sandbox-service / node / msedgewebview2 / GameViewer / GameViewerServer / GameViewerHealthd / WindowsTerminal / NVIDIA Overlay / HWiNFO64 / crashpad_handler / MSPCManagerService / MSPCManagerCore / GameManagerService3 / RazerAppEngine / SogouCloud / OneDrive。
   在混合架构 CPU 上会自动识别 E 核（例如 i7-13700K 为 `0xFF00`）；绑定后这些后台只跑 E 核并启用 Windows Efficiency Mode；恢复时恢复 Normal、全核并关闭 EcoQoS。
 - 启动项清理（可恢复）：
   - Run 项：GameViewer / MuMuPlayerService / QuarkCloudDriveUpdater* / QQMusic / DingTalk / Mozilla-Firefox* / MicrosoftEdgeAutoLaunch* / CodexPlusPlusWatcher / AweSun（HKLM）/ XMouseButtonControl（HKLM）；
@@ -46,7 +46,7 @@
   - UWP 后台应用全局关（`GlobalUserDisabled=1` + 策略 `LetAppsRunInBackground=2`）；
   - 小组件/资讯：尝试写入策略 `Dsh\AllowNewsAndInterests=0` 与任务栏 `TaskbarDa=0`（重启资源管理器/注销后生效）。Windows 11 的 UCPD 保护可能拒绝这两项；Cleaner 会记录失败（不会强行绕过），此时请在 设置 → 个性化 → 任务栏 手动关闭「小组件」，并在 设置 → 系统 → 通知 关闭资讯/推荐；
   - Windows 更新：保留当前有效活动时间（无效时设为 14:00–08:00），`SmartActiveHoursState=0`，关闭抢先更新 `IsContinuousInnovationOptedIn=0`（HKCU+HKLM）；
-  - Defender 排除：自动定位原神目录 + `%LOCALAPPDATA%\GenshinPace`，已存在的路径不重复添加，新增项记录并在恢复时移除；
+  - Defender 排除：自动定位原神目录 + `%LOCALAPPDATA%\GenshinPace`，另读取 Cleaner 同目录 `extra_exclude_paths.txt`（每行一个目录/文件，支持 # 注释和 %ENV%），可用于宏目录、采集/证据输出目录、PresentMon、Python 等；已存在的路径不重复添加，新增项记录并在恢复时移除，不存在的路径跳过；
   - 禁用并停止 Windows Search 索引服务（WSearch），恢复时还原原启动类型/运行状态（如依赖开始菜单文件搜索可手动恢复）；
   - 所有注册表原值（含原本不存在）都会记录，恢复时精确还原或删除。
   - Windows 更新无法通过注册表彻底禁止后台扫描；这里只保证活动时间内不自动重启/抢先更新，长时间游戏前仍建议在「设置 → Windows 更新」里点“暂停更新”。
