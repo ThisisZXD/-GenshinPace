@@ -17,9 +17,9 @@
    - `目标帧率`（int，30–1000，默认 384；连续精确网格）
    - `启用内置解帧`（bool，Fufu 插件默认 **0**：只做 Present 节拍，由 Fufu 自带 UnlockerIsland 解帧/关 VSync；设 1 时由本插件用 il2cpp 特征码写帧率字段作为兜底）
    - `逐帧写盘`（bool，默认 0；开启后写 `%LOCALAPPDATA%\GenshinPace\frames.csv` / `stats.csv`）
-   - `迟帧追帧量`（int，默认 400；384 档基准 µs，设 0 不追帧；调小如 20–100 可减少长帧后短时冲高，保持长期均值）
-   - `卡顿重锚阈值`（int，默认 0=关闭；设 5–10 则间隔超过该 ms 后丢弃追帧债并重锚网格，消除冲高但长期平均略低于目标）
-   - `Present独占主核`（bool，默认 0，需重启游戏生效；设为 1 时 Present 固定一颗主核对 AMD 为 CPU14、其余原神线程限制到其余7颗主核，用于验证 Present 线程被周期抢占是否来自核间竞争）
+   - `迟帧追帧量`（int，v36 默认 **20**；384 档基准 µs，设 0 不追帧；20 时大迟帧后用约387fps平滑追回，长期均值仍384，不再出现旧版454fps冲高）
+   - `卡顿重锚阈值`（int，v36 默认 **10**；间隔超过该 ms 后丢弃追帧债并重锚网格，避免28ms抢占后追帧放大抖动；代价是丢失时间不补回、平均略低）
+   - `Present独占主核`（bool，v36 默认 **1**，需重启游戏生效；Present 固定一颗主核（AMD 9850X3D 为 CPU14 / 0x4000），其余原神线程限制到其余7颗主核（0x1555））
 4. **配置热重载**：在 Fufu 插件设置里修改并保存后约 0.5–1 秒内自动生效，**不需要重启原神**；`TargetFps`、`LogFrames`、`DoUnlock`、`Enabled`、`CatchupUs`、`ReanchorMs` 都支持运行时热重载。日志会打印类似：
    ```
    CONFIG reload src=config.ini target_fps=384->368 nominal_us=2717 catchup_us=417
@@ -41,7 +41,7 @@ FufuLauncher 通常会同时加载它自带的 `FuFuPlugin`（`FufuLauncher.Unlo
 
 - 存在同目录 `config.ini` 时，`[TargetFps]`、`[LogFrames]`、`[DoUnlock]`、`[Enabled]` 的 `Value` 优先生效（`target_src=config.ini`）；
 - 独立启动版（壳）目录没有 `config.ini`，仍使用 `target_fps.txt` / `do_unlock.txt` / `log_frames.txt`；
-- 日志在 `%LOCALAPPDATA%\GenshinPace\plugin.log`，首行 `BUILD=unity-v35-dedicated`，并显示 `do_unlock=0/1`、`catchup_cfg=... reanchor_ms=... present_dedicated=...`、`hot_reload=1`；随后一行 `CPU topology cores=... hybrid=... game_mask=... present_mask=... logger_mask=...` 显示按真实拓扑计算的锁核掩码（Intel 13700K 为 0xFF/0xBE/0x40；AMD 8C/16T 自动每物理核取主线程，避免只锁到4个物理核）。
+- 日志在 `%LOCALAPPDATA%\GenshinPace\plugin.log`，首行 `BUILD=unity-v36-defaults`，并显示 `do_unlock=0/1`、`catchup_cfg=20 reanchor_ms=10 present_dedicated=1`（新包默认）、`hot_reload=1`；随后一行 `CPU topology cores=... hybrid=... game_mask=... present_mask=... logger_mask=...` 显示按真实拓扑计算的锁核掩码（Intel 13700K 为 0xFF/0xBE/0x40；AMD 8C/16T 自动每物理核取主线程，避免只锁到4个物理核）。
 - **后台清理/电源调度不会由插件自动执行**：需要时在启动 Fufu 前运行完整包/独立包中的 `GenshinPaceCleaner.exe`（或使用 `--cleanup-only` / 一键清理.bat）；它不注入游戏，应用后保持生效，可用「恢复设置」撤销。详见 `docs/CLEANER_USAGE.zh-CN.txt`。
 
 ## 安全说明

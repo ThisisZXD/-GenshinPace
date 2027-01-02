@@ -26,9 +26,9 @@ static int64_t g_periodUs = 500000;   // even FPS: 0.5 s period; odd FPS: 1 s pe
 static int g_framesPerPeriod = 192;   // targetFps/2 for even, targetFps for odd
 static int64_t g_nominalUs = 2604;
 static int64_t g_catchupUs = 400;     // bounded per-frame catch-up (~15% of nominal interval)
-static int g_catchupCfg = 400;        // 384fps reference catch-up amount in us (0 = no catch-up)
-static int g_reanchorMs = 0;          // if >0, gaps larger than this re-anchor grid (no catch-up burst)
-static bool g_presentDedicated = false; // optional: restrict other game threads to workerMask and Present to one core
+static int g_catchupCfg = 20;         // 384fps reference catch-up amount in us (0 = no catch-up)
+static int g_reanchorMs = 10;         // if >0, gaps larger than this re-anchor grid (no catch-up burst)
+static bool g_presentDedicated = true; // default: restrict other game threads to workerMask and Present to one core
 static std::atomic<int> g_gameFrameTarget{999};
 static std::atomic<bool> g_logFrames{true};
 static std::atomic<bool> g_doUnlock{true};
@@ -935,7 +935,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         } else {
             g_logFrames.store(ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f, std::memory_order_relaxed);
         }
-        Log("GenshinPace BUILD=unity-v35-dedicated pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d catchup_cfg=%d reanchor_ms=%d present_dedicated=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
+        Log("GenshinPace BUILD=unity-v36-defaults pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d catchup_cfg=%d reanchor_ms=%d present_dedicated=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
             (unsigned long)GetCurrentProcessId(), (long long)g_freq, g_targetFps,
             (long long)g_periodUs, g_framesPerPeriod, (long long)g_nominalUs, (long long)g_catchupUs,
             g_gameFrameTarget.load(std::memory_order_relaxed), (int)g_doUnlock.load(std::memory_order_relaxed),

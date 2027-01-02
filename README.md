@@ -1,4 +1,4 @@
-# GenshinPace（九重霜星 · 帧率锁定）v35-dedicated
+# GenshinPace（九重霜星 · 帧率锁定）v36-defaults
 
 一个干净的 Windows 用户态《原神》帧率解锁与精确节拍工具：
 
@@ -12,7 +12,7 @@
 > - 本项目不是玩法作弊工具，但**会注入游戏进程并修改帧率字段/Hook 图形 API**；这属于第三方进程修改，可能违反游戏用户协议或触发反作弊。**无法保证账号安全**，是否使用请自行评估；账号安全优先者建议只用外部/系统优化。
 > - 本项目不会隐藏模块、绕过反作弊、伪造签名或冒充其他软件。
 
-## v35-dedicated 特性
+## v36-defaults 特性
 
 - **目标帧率**：30–1000 FPS，可自由输入；快捷预设 120 / 240 / 360 / 384 / 480 / 626。
 - **连续精确平均网格**：帧间隔在 `floor/ceil(1e6 / targetFps)` 微秒之间分数步进，没有 0.5 秒/1 秒窗口配额或硬上限。
@@ -24,7 +24,12 @@
   - Cleaner/壳新增「禁用非必需开机启动项/服务/任务（可恢复）」：匹配并备份禁用注册表 Run 项（GameViewer、MuMuPlayerService、QuarkCloudDriveUpdater、QQMusic、DingTalk、Mozilla-Firefox、MicrosoftEdgeAutoLaunch、CodexPlusPlusWatcher、HKLM AweSun）、启动文件夹快捷方式（CodexPlusPlusWatcher、No Reload Mod Manager）、自启服务（GameViewerService、MuMuRemoteService）与计划任务（HWiNFO、Firefox Background Update/Default Browser Agent、QuarkCloudDriveUpdaterTaskUser）；备份清单在 `%LOCALAPPDATA%\GenshinPace\startup_backup`，支持跨进程恢复；
   - 后台降权时自动检测混合架构 CPU 的 E 核，将 `SoftNames` 进程绑定到 E 核（本机 i7-13700K 为 `0xFF00`）并开启 Windows EcoQoS（Efficiency Mode）；恢复时恢复 Normal、全核并关闭 EcoQoS；未检测到独立 E 核时仅降 Idle + EcoQoS；
   - 命令行新增 `--startup-clean-only`、`--startup-restore-only`、`--no-dialog`；Cleaner 包新增 `清理启动项.bat`、`恢复启动项.bat`；扫描按钮显示 CPU E 核掩码和启动项/服务/任务预览。
-- **Present 独占主核实验开关（v35，默认关）**：`[PresentDedicated]`（Fufu config / 独立版 `present_dedicated.txt`）设为 1 后需重启游戏：Present 线程固定到一颗主核（AMD 9850X3D 为 CPU14，`0x4000`），其余原神线程限制到剩余 7 颗主核（`worker_mask=0x1555`），logger 仍在 CPU12；用于验证“Present 等待线程被周期抢占”是否由核间竞争/迁移导致。`frames (1).csv` 实测已确认朋友 30ms 长帧是 `wait_us≈26–30ms` 的 Present 线程被抢占（`game_part≈0.6ms`）；该开关是 A/B 用实验项，默认关闭不影响原有行为。BUILD=`unity-v35-dedicated`。
+- **v36 安全默认值（无需手调）**：
+  - `[PresentDedicated]` 默认 **1**：Present 独占一颗主核（9850X3D 为 CPU14 / 0x4000），其余原神线程走其余7颗主核（worker_mask=0x1555）；需重启游戏生效；
+  - `[CatchupUs]` 默认 **20**：迟帧后每帧只追20µs（384档间隔2584µs≈387fps），不再出现旧版50帧2.204ms/454fps的短时冲高，长期平均仍384；
+  - `[ReanchorMs]` 默认 **10**：间隔超过10ms直接重锚网格、不再追帧，避免大卡顿后追帧放大后续抖动（代价：丢失的那次卡顿时间不补回，长期平均略低于384）；
+  - `[LogFrames]` 默认 **0**（逐帧写盘仅诊断时开）；Fufu 分享包里的 `config.ini` 已写入以上默认值，覆盖旧配置即可生效。
+- **Present 独占主核实验开关（v35，默认开）**：`[PresentDedicated]`（Fufu config / 独立版 `present_dedicated.txt`）设为 1 后需重启游戏：Present 线程固定到一颗主核（AMD 9850X3D 为 CPU14，`0x4000`），其余原神线程限制到剩余 7 颗主核（`worker_mask=0x1555`），logger 仍在 CPU12；用于验证“Present 等待线程被周期抢占”是否由核间竞争/迁移导致。`frames (1).csv` 实测已确认朋友 30ms 长帧是 `wait_us≈26–30ms` 的 Present 线程被抢占（`game_part≈0.6ms`）；该开关是 A/B 用实验项，默认关闭不影响原有行为。BUILD=`unity-v35-dedicated`。
 - **追帧/重锚可调（v34，基于 run014 数据）**：新增 `[CatchupUs]`（384 档基准的每帧追帧量 µs，默认 400，设 0 不追帧）与 `[ReanchorMs]`（间隔超过该 ms 时丢弃追帧债并从当前输出重锚，默认 0=关闭）；均支持 Fufu `config.ini`、独立版 `catchup_us.txt`/`reanchor_ms.txt` 和热重载。分析显示 run014 中 30ms 外部长帧后 pacer 用约 50 帧 2204µs（~454fps）追帧，会让短窗口 FPS 冲高；把 `CatchupUs` 调小（如 20–100）可显著降低冲高并保持长期均值，`ReanchorMs`（如 5–10）可完全去掉冲高但平均 FPS 略低于 384。BUILD=`unity-v34-opt`。
 - **拓扑感知锁核（v33）**：插件不再写死 `0xFF/0xBE/0x40`，而是用 `GetLogicalProcessorInformationEx(RelationProcessorCore)` 读取真实物理核/SMT/混合架构拓扑：
   - Intel 13700K（8P+8E、SMT off）保持 `game=0xFF, present=0xBE, logger=0x40`；

@@ -1,5 +1,14 @@
 # Changelog
 
+## v36-defaults
+
+- New safe defaults (code fallbacks + Fufu config template + standalone files):
+  - `PresentDedicated = 1` (was 0): Present dedicated primary core + worker mask on remaining7 primary cores; restart required;
+  - `CatchupUs = 20` (was 400): gentle ~15µs? precise: 20µs per frame at 384, interval2584µs (~387fps), max ~20ms debt repaid in ~2.6s; removes 454fps bursts after preemption/hitches while preserving long-term384 grid;
+  - `ReanchorMs = 10` (was 0): gaps >10ms re-anchor and skip catch-up burst; long-term average slightly lower when hitches occur; avoids secondary oscillation after the ~28ms Present preemption events;
+  - `LogFrames` stays 0; Fufu package config.ini includes all new defaults; standalone files `catchup_us.txt=20`, `reanchor_ms.txt=10`, `present_dedicated.txt=1`.
+- startup log build `unity-v36-defaults`; docs/friend analysis v5 updated.
+
 ## v35-dedicated
 
 - Added optional `PresentDedicated` scheduling experiment (default off, restart required):
