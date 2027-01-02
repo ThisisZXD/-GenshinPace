@@ -28,6 +28,7 @@ static int64_t g_nominalUs = 2604;
 static int64_t g_catchupUs = 400;     // bounded per-frame catch-up (~15% of nominal interval)
 static int g_catchupCfg = 400;        // 384fps reference catch-up amount in us (0 = no catch-up)
 static int g_reanchorMs = 0;          // if >0, gaps larger than this re-anchor grid (no catch-up burst)
+static bool g_presentDedicated = false; // optional: restrict other game threads to workerMask and Present to one core
 static std::atomic<int> g_gameFrameTarget{999};
 static std::atomic<bool> g_logFrames{true};
 static std::atomic<bool> g_doUnlock{true};
@@ -102,6 +103,8 @@ struct CpuTopo {
     uint64_t pMask;
     uint64_t eMask;
     uint64_t siblingMask;
+    uint64_t dedicatedCoreMask;
+    uint64_t workerMask;
     int cores;
     bool hybrid;
 };
@@ -185,6 +188,8 @@ static CpuTopo BuildCpuTopo() {
     if (present == 0) present = selectedPrimary;
     t.loggerMask = logger;
     t.presentMask = present;
+    t.dedicatedCoreMask = (nb >= 4) ? bits[nb - 1] : 0;
+    t.workerMask = (t.dedicatedCoreMask != 0) ? (selectedPrimary & ~t.dedicatedCoreMask) : selectedPrimary;
     return t;
 }
 
@@ -418,6 +423,30 @@ static inline void GameUnlockTick() {
     }
 }
 
+static void RestrictOtherThreads(uint64_t workerMask) {
+    if (workerMask == 0) return;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE) { Log("Present dedicated: thread snapshot failed err=%lu", (unsigned long)GetLastError()); return; }
+    THREADENTRY32 te = {};
+    te.dwSize = sizeof(te);
+    DWORD pid = GetCurrentProcessId();
+    DWORD me = GetCurrentThreadId();
+    int n = 0;
+    if (Thread32First(snap, &te)) {
+        do {
+            if (te.th32OwnerProcessID != pid || te.th32ThreadID == me) continue;
+            HANDLE h = OpenThread(THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
+            if (!h) h = OpenThread(THREAD_SET_INFORMATION, FALSE, te.th32ThreadID);
+            if (h) {
+                if (SetThreadAffinityMask(h, (DWORD_PTR)workerMask)) n++;
+                CloseHandle(h);
+            }
+        } while (Thread32Next(snap, &te));
+    }
+    CloseHandle(snap);
+    Log("Present dedicated worker restriction: %d threads -> mask=0x%llx", n, (unsigned long long)workerMask);
+}
+
 static void EnsurePresentThreadPriority() {
     if (g_prioDone.exchange(true)) return;
     HANDLE th = GetCurrentThread();
@@ -427,13 +456,19 @@ static void EnsurePresentThreadPriority() {
     // spill onto E-cores under load; then keep the Present thread on P1-5,7 (avoid CPU0
     // interrupts and P6, which the logger uses at below-normal priority).
     const CpuTopo& topo = CpuTopology();
+    bool dedicated = g_presentDedicated && topo.dedicatedCoreMask != 0;
+    DWORD_PTR presentMask = dedicated ? (DWORD_PTR)topo.dedicatedCoreMask : (DWORD_PTR)topo.presentMask;
     SetLastError(0);
     BOOL procMaskOk = SetProcessAffinityMask(GetCurrentProcess(), (DWORD_PTR)topo.gameMask);
     Log("Process affinity 0x%llx ok=%d err=%lu", (unsigned long long)topo.gameMask, (int)procMaskOk, (unsigned long)GetLastError());
-    DWORD_PTR oldMask = SetThreadAffinityMask(th, (DWORD_PTR)topo.presentMask);
+    DWORD_PTR oldMask = SetThreadAffinityMask(th, presentMask);
     DWORD maskErr = GetLastError();
-    Log("Present thread priority HIGHEST ok=%d affinity=0x%llx old=0x%llx err=%lu",
-        (int)ok, (unsigned long long)topo.presentMask, (unsigned long long)oldMask, (unsigned long)maskErr);
+    Log("Present thread priority HIGHEST ok=%d affinity=0x%llx dedicated=%d old=0x%llx err=%lu",
+        (int)ok, (unsigned long long)presentMask, (int)dedicated, (unsigned long long)oldMask, (unsigned long)maskErr);
+    if (dedicated) {
+        Log("Present dedicated mode: present_mask=0x%llx worker_mask=0x%llx", (unsigned long long)presentMask, (unsigned long long)topo.workerMask);
+        RestrictOtherThreads(topo.workerMask);
+    }
     SetLastError(0);
     BOOL prioOk = SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     Log("Process priority HIGH ok=%d err=%lu", (int)prioOk, (unsigned long)GetLastError());
@@ -885,6 +920,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         else g_reanchorMs = (int)(ReadPluginFloatFile("reanchor_ms.txt", 0.0f) + 0.5f);
         if (g_reanchorMs < 0) g_reanchorMs = 0;
         if (g_reanchorMs > 1000) g_reanchorMs = 1000;
+        g_presentDedicated = false;
+        if (ReadIniValue(cfgPath, "PresentDedicated", "Value", iniVal, sizeof(iniVal))) g_presentDedicated = atoi(iniVal) != 0;
+        else g_presentDedicated = ReadPluginFloatFile("present_dedicated.txt", 0.0f) > 0.5f;
         // Continuous exact average grid: targetFps frames per 1,000,000 us using a
         // fractional accumulator, so every interval is floor/ceil(1e6/targetFps) and
         // there is no quota or cap per 0.5 s / 1 s window. For 384 this is the same
@@ -897,16 +935,17 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         } else {
             g_logFrames.store(ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f, std::memory_order_relaxed);
         }
-        Log("GenshinPace BUILD=unity-v34-opt pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d catchup_cfg=%d reanchor_ms=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
+        Log("GenshinPace BUILD=unity-v35-dedicated pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d catchup_cfg=%d reanchor_ms=%d present_dedicated=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
             (unsigned long)GetCurrentProcessId(), (long long)g_freq, g_targetFps,
             (long long)g_periodUs, g_framesPerPeriod, (long long)g_nominalUs, (long long)g_catchupUs,
             g_gameFrameTarget.load(std::memory_order_relaxed), (int)g_doUnlock.load(std::memory_order_relaxed),
-            (int)g_logFrames.load(std::memory_order_relaxed), g_catchupCfg, g_reanchorMs, targetSrc, logSrc, selfPath);
+            (int)g_logFrames.load(std::memory_order_relaxed), g_catchupCfg, g_reanchorMs, (int)g_presentDedicated, targetSrc, logSrc, selfPath);
         {
             const CpuTopo& topo = CpuTopology();
-            Log("CPU topology cores=%d hybrid=%d game_mask=0x%llx present_mask=0x%llx logger_mask=0x%llx p_mask=0x%llx e_mask=0x%llx",
+            Log("CPU topology cores=%d hybrid=%d game_mask=0x%llx present_mask=0x%llx logger_mask=0x%llx dedicated_mask=0x%llx worker_mask=0x%llx p_mask=0x%llx e_mask=0x%llx",
                 topo.cores, (int)topo.hybrid, (unsigned long long)topo.gameMask, (unsigned long long)topo.presentMask,
-                (unsigned long long)topo.loggerMask, (unsigned long long)topo.pMask, (unsigned long long)topo.eMask);
+                (unsigned long long)topo.loggerMask, (unsigned long long)topo.dedicatedCoreMask, (unsigned long long)topo.workerMask,
+                (unsigned long long)topo.pMask, (unsigned long long)topo.eMask);
         }
         if (!g_logFrames.load(std::memory_order_relaxed)) Log("FRAME LOG off (no frames.csv / stats.csv writes)");
         CreateThread(nullptr, 0, LoggerThread, nullptr, 0, nullptr);

@@ -1,5 +1,14 @@
 # Changelog
 
+## v35-dedicated
+
+- Added optional `PresentDedicated` scheduling experiment (default off, restart required):
+  - topology computes `dedicated_mask` (last primary core, e.g. AMD CPU14 = 0x4000) and `worker_mask` (remaining primary cores, e.g. 0x1555);
+  - when enabled, Present thread affinity is the single dedicated core, remaining game threads in the process are restricted to worker_mask via Toolhelp snapshot + SetThreadAffinityMask; logger keeps its core (inside worker_mask); logs `Present dedicated mode...`/`worker restriction`.
+  - startup topology log now includes `dedicated_mask`/`worker_mask`; startup line includes `present_dedicated=%d`.
+- Confirmed from friend's `frames (1).csv` (v33-topo): 30ms long frames are wait-dominated (`wait_us≈26–30ms`, `game_part≈0.6ms`, ~12.5–13s cadence, migrated across Present's six allowed cores), i.e. Present spin-wait thread preemption, not game CPU/GPU/display; early/late phase huge intervals are loading/exit game-late events.
+- Config/docs/friend analysis v4 updated; plugin build `unity-v35-dedicated`.
+
 ## v34-opt
 
 - Added pacing tuning from run014 analysis:
