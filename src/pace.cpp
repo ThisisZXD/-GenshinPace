@@ -26,6 +26,8 @@ static int64_t g_periodUs = 500000;   // even FPS: 0.5 s period; odd FPS: 1 s pe
 static int g_framesPerPeriod = 192;   // targetFps/2 for even, targetFps for odd
 static int64_t g_nominalUs = 2604;
 static int64_t g_catchupUs = 400;     // bounded per-frame catch-up (~15% of nominal interval)
+static int g_catchupCfg = 400;        // 384fps reference catch-up amount in us (0 = no catch-up)
+static int g_reanchorMs = 0;          // if >0, gaps larger than this re-anchor grid (no catch-up burst)
 static std::atomic<int> g_gameFrameTarget{999};
 static std::atomic<bool> g_logFrames{true};
 static std::atomic<bool> g_doUnlock{true};
@@ -219,6 +221,12 @@ static void Pace() {
     EnterCriticalSection(&g_cs);
     while (g_tail > g_head && g_ft[g_head & (RING - 1)] + WINDOW_US <= now) g_head++;
     if (g_nextSlotUs == 0) g_nextSlotUs = now;
+    // Optional hitch re-anchor: after a large external stall, drop the catch-up debt
+    // and start a clean grid from this output instead of a ~2204us speed-up burst.
+    if (g_reanchorMs > 0 && g_lastPresentUs > 0 && now - g_lastPresentUs > (int64_t)g_reanchorMs * 1000) {
+        g_nextSlotUs = now;
+        g_frac = 0;
+    }
     // Bound catch-up debt so a long stall/idle cannot create an endless speed-up.
     if (g_nextSlotUs < now - MAX_DEBT_US) g_nextSlotUs = now - MAX_DEBT_US;
     int64_t target = now > g_nextSlotUs ? now : g_nextSlotUs;
@@ -505,8 +513,9 @@ static void ApplyTargetFps(int tf) {
     tf = ClampTargetFps(tf);
     int64_t nominal = 1000000 / tf;
     if (nominal < 1) nominal = 1;
-    int64_t catchup = nominal * 400 / 2604;
-    if (catchup < 20) catchup = 20;
+    int64_t catchup = nominal * g_catchupCfg / 2604;
+    if (g_catchupCfg > 0 && catchup < 20) catchup = 20;
+    if (g_catchupCfg <= 0) catchup = 0;
     int gft = (tf > 999) ? 1000 : 999;
     int64_t now = QpcUs();
     EnterCriticalSection(&g_cs);
@@ -578,14 +587,18 @@ static void ReloadConfigFiles() {
 
     EnterCriticalSection(&g_cs);
     int curTarget = g_targetFps;
+    int curCatchupCfg = g_catchupCfg;
+    int curReanchorMs = g_reanchorMs;
     LeaveCriticalSection(&g_cs);
     bool curLog = g_logFrames.load(std::memory_order_relaxed);
     bool curDo = g_doUnlock.load(std::memory_order_relaxed);
     bool curEnabled = g_enabled.load(std::memory_order_relaxed);
 
     int newTarget = curTarget;
+    int newCatchupCfg = curCatchupCfg, newReanchorMs = curReanchorMs;
     bool newLog = curLog, newDo = curDo, newEnabled = curEnabled;
     bool hasTarget = false, hasLog = false, hasDo = false, hasEnabled = false;
+    bool hasCatchup = false, hasReanchor = false;
     char val[64] = {};
     const char* src = hasIni ? "config.ini" : "txt";
 
@@ -594,13 +607,37 @@ static void ReloadConfigFiles() {
         if (ReadIniValue(cfgPath, "DoUnlock", "Value", val, sizeof(val))) { newDo = atoi(val) != 0; hasDo = true; }
         if (ReadIniValue(cfgPath, "LogFrames", "Value", val, sizeof(val))) { newLog = atoi(val) != 0; hasLog = true; }
         if (ReadIniValue(cfgPath, "Enabled", "Value", val, sizeof(val))) { newEnabled = atoi(val) != 0; hasEnabled = true; }
+        if (ReadIniValue(cfgPath, "CatchupUs", "Value", val, sizeof(val))) { newCatchupCfg = (int)(atof(val) + 0.5f); hasCatchup = true; }
+        if (ReadIniValue(cfgPath, "ReanchorMs", "Value", val, sizeof(val))) { newReanchorMs = (int)(atof(val) + 0.5f); hasReanchor = true; }
     } else {
         newTarget = (int)(ReadPluginFloatFile("target_fps.txt", (float)curTarget) + 0.5f); hasTarget = true;
         newDo = ReadPluginFloatFile("do_unlock.txt", curDo ? 1.0f : 0.0f) > 0.5f; hasDo = true;
         newLog = ReadPluginFloatFile("log_frames.txt", curLog ? 1.0f : 0.0f) > 0.5f; hasLog = true;
+        newCatchupCfg = (int)(ReadPluginFloatFile("catchup_us.txt", (float)curCatchupCfg) + 0.5f); hasCatchup = true;
+        newReanchorMs = (int)(ReadPluginFloatFile("reanchor_ms.txt", (float)curReanchorMs) + 0.5f); hasReanchor = true;
     }
     newTarget = ClampTargetFps(newTarget);
+    if (newCatchupCfg < 0) newCatchupCfg = 0;
+    if (newCatchupCfg > 1000) newCatchupCfg = 1000;
+    if (newReanchorMs < 0) newReanchorMs = 0;
+    if (newReanchorMs > 1000) newReanchorMs = 1000;
 
+    if (hasCatchup && newCatchupCfg != curCatchupCfg) {
+        EnterCriticalSection(&g_cs);
+        g_catchupCfg = newCatchupCfg;
+        int64_t cu = g_nominalUs * g_catchupCfg / 2604;
+        if (g_catchupCfg > 0 && cu < 20) cu = 20;
+        if (g_catchupCfg <= 0) cu = 0;
+        g_catchupUs = cu;
+        LeaveCriticalSection(&g_cs);
+        Log("CONFIG reload src=%s catchup_us=%d->%d", src, curCatchupCfg, newCatchupCfg);
+    }
+    if (hasReanchor && newReanchorMs != curReanchorMs) {
+        EnterCriticalSection(&g_cs);
+        g_reanchorMs = newReanchorMs;
+        LeaveCriticalSection(&g_cs);
+        Log("CONFIG reload src=%s reanchor_ms=%d->%d", src, curReanchorMs, newReanchorMs);
+    }
     if (hasTarget && newTarget != curTarget) {
         ApplyTargetFps(newTarget);
         int64_t nominal = 1000000 / newTarget; if (nominal < 1) nominal = 1;
@@ -838,6 +875,16 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
             tf = (int)(ReadPluginFloatFile("target_fps.txt", 384.0f) + 0.5f);
         }
         tf = ClampTargetFps(tf);
+        g_catchupCfg = 400;
+        if (ReadIniValue(cfgPath, "CatchupUs", "Value", iniVal, sizeof(iniVal))) g_catchupCfg = (int)(atof(iniVal) + 0.5f);
+        else g_catchupCfg = (int)(ReadPluginFloatFile("catchup_us.txt", 400.0f) + 0.5f);
+        if (g_catchupCfg < 0) g_catchupCfg = 0;
+        if (g_catchupCfg > 1000) g_catchupCfg = 1000;
+        g_reanchorMs = 0;
+        if (ReadIniValue(cfgPath, "ReanchorMs", "Value", iniVal, sizeof(iniVal))) g_reanchorMs = (int)(atof(iniVal) + 0.5f);
+        else g_reanchorMs = (int)(ReadPluginFloatFile("reanchor_ms.txt", 0.0f) + 0.5f);
+        if (g_reanchorMs < 0) g_reanchorMs = 0;
+        if (g_reanchorMs > 1000) g_reanchorMs = 1000;
         // Continuous exact average grid: targetFps frames per 1,000,000 us using a
         // fractional accumulator, so every interval is floor/ceil(1e6/targetFps) and
         // there is no quota or cap per 0.5 s / 1 s window. For 384 this is the same
@@ -850,11 +897,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         } else {
             g_logFrames.store(ReadPluginFloatFile("log_frames.txt", 0.0f) > 0.5f, std::memory_order_relaxed);
         }
-        Log("GenshinPace BUILD=unity-v33-topo pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
+        Log("GenshinPace BUILD=unity-v34-opt pid=%lu freq=%lld target_fps=%d grid_us=%lld grid_frames=%d nominal_us=%lld catchup_us=%lld game_fps_target=%d do_unlock=%d log_frames=%d catchup_cfg=%d reanchor_ms=%d target_src=%s log_src=%s hot_reload=1 path=%ls",
             (unsigned long)GetCurrentProcessId(), (long long)g_freq, g_targetFps,
             (long long)g_periodUs, g_framesPerPeriod, (long long)g_nominalUs, (long long)g_catchupUs,
             g_gameFrameTarget.load(std::memory_order_relaxed), (int)g_doUnlock.load(std::memory_order_relaxed),
-            (int)g_logFrames.load(std::memory_order_relaxed), targetSrc, logSrc, selfPath);
+            (int)g_logFrames.load(std::memory_order_relaxed), g_catchupCfg, g_reanchorMs, targetSrc, logSrc, selfPath);
         {
             const CpuTopo& topo = CpuTopology();
             Log("CPU topology cores=%d hybrid=%d game_mask=0x%llx present_mask=0x%llx logger_mask=0x%llx p_mask=0x%llx e_mask=0x%llx",

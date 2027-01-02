@@ -1,5 +1,13 @@
 # Changelog
 
+## v34-opt
+
+- Added pacing tuning from run014 analysis:
+  - `[CatchupUs]` (default 400, 384fps reference µs; 0 disables catch-up): scales per-frame catch-up interval `nominal - nominal*cfg/2604`; lower values spread recovery over several seconds and keep long-term 384 average without 454fps bursts.
+  - `[ReanchorMs]` (default 0/off): if gap since last Present exceeds threshold, drop catch-up debt and re-anchor grid at current output; removes post-hitch overshoot but long-term average drops slightly.
+  - Hot reload support; startup log adds `catchup_us=... catchup_cfg=... reanchor_ms=...`; Fufu config UI items added; standalone files `catchup_us.txt`/`reanchor_ms.txt` added.
+- Docs/README/friend analysis v3 updated; plugin build `unity-v34-opt`.
+
 ## v33-topo
 
 - Plugin `pace.cpp` now queries real CPU topology (`GetLogicalProcessorInformationEx(RelationProcessorCore)`) instead of hardcoded masks:

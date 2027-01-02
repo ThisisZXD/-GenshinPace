@@ -1,4 +1,4 @@
-# GenshinPace（九重霜星 · 帧率锁定）v33-topo
+# GenshinPace（九重霜星 · 帧率锁定）v34-opt
 
 一个干净的 Windows 用户态《原神》帧率解锁与精确节拍工具：
 
@@ -12,7 +12,7 @@
 > - 本项目不是玩法作弊工具，但**会注入游戏进程并修改帧率字段/Hook 图形 API**；这属于第三方进程修改，可能违反游戏用户协议或触发反作弊。**无法保证账号安全**，是否使用请自行评估；账号安全优先者建议只用外部/系统优化。
 > - 本项目不会隐藏模块、绕过反作弊、伪造签名或冒充其他软件。
 
-## v33-topo 特性
+## v34-opt 特性
 
 - **目标帧率**：30–1000 FPS，可自由输入；快捷预设 120 / 240 / 360 / 384 / 480 / 626。
 - **连续精确平均网格**：帧间隔在 `floor/ceil(1e6 / targetFps)` 微秒之间分数步进，没有 0.5 秒/1 秒窗口配额或硬上限。
@@ -24,6 +24,7 @@
   - Cleaner/壳新增「禁用非必需开机启动项/服务/任务（可恢复）」：匹配并备份禁用注册表 Run 项（GameViewer、MuMuPlayerService、QuarkCloudDriveUpdater、QQMusic、DingTalk、Mozilla-Firefox、MicrosoftEdgeAutoLaunch、CodexPlusPlusWatcher、HKLM AweSun）、启动文件夹快捷方式（CodexPlusPlusWatcher、No Reload Mod Manager）、自启服务（GameViewerService、MuMuRemoteService）与计划任务（HWiNFO、Firefox Background Update/Default Browser Agent、QuarkCloudDriveUpdaterTaskUser）；备份清单在 `%LOCALAPPDATA%\GenshinPace\startup_backup`，支持跨进程恢复；
   - 后台降权时自动检测混合架构 CPU 的 E 核，将 `SoftNames` 进程绑定到 E 核（本机 i7-13700K 为 `0xFF00`）并开启 Windows EcoQoS（Efficiency Mode）；恢复时恢复 Normal、全核并关闭 EcoQoS；未检测到独立 E 核时仅降 Idle + EcoQoS；
   - 命令行新增 `--startup-clean-only`、`--startup-restore-only`、`--no-dialog`；Cleaner 包新增 `清理启动项.bat`、`恢复启动项.bat`；扫描按钮显示 CPU E 核掩码和启动项/服务/任务预览。
+- **追帧/重锚可调（v34，基于 run014 数据）**：新增 `[CatchupUs]`（384 档基准的每帧追帧量 µs，默认 400，设 0 不追帧）与 `[ReanchorMs]`（间隔超过该 ms 时丢弃追帧债并从当前输出重锚，默认 0=关闭）；均支持 Fufu `config.ini`、独立版 `catchup_us.txt`/`reanchor_ms.txt` 和热重载。分析显示 run014 中 30ms 外部长帧后 pacer 用约 50 帧 2204µs（~454fps）追帧，会让短窗口 FPS 冲高；把 `CatchupUs` 调小（如 20–100）可显著降低冲高并保持长期均值，`ReanchorMs`（如 5–10）可完全去掉冲高但平均 FPS 略低于 384。BUILD=`unity-v34-opt`。
 - **拓扑感知锁核（v33）**：插件不再写死 `0xFF/0xBE/0x40`，而是用 `GetLogicalProcessorInformationEx(RelationProcessorCore)` 读取真实物理核/SMT/混合架构拓扑：
   - Intel 13700K（8P+8E、SMT off）保持 `game=0xFF, present=0xBE, logger=0x40`；
   - AMD 9850X3D（8C/16T、全大核、SMT on）自动选择每物理核一个主线程（约 `0x5555`）、Present 线程用其余 6 个主核、logger 独占另一个主核，**不再把游戏限制在 4 个物理核**；日志新增 `CPU topology cores=... hybrid=... game_mask=... present_mask=... logger_mask=...`；
